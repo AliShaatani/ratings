@@ -24,7 +24,7 @@ Evaluation Sessions are internal, read-only batch records created by the Evaluat
 Add Ratings to the `apps.json` you build your image from (see `deploy/apps.json`; drop ERPNext if you don't use it):
 
 ```json
-{"url": "https://github.com/YOUR_ACCOUNT/ratings.git", "branch": "main"}
+{"url": "https://github.com/AliShaatani/ratings.git", "branch": "main"}
 ```
 
 Build the image (from your frappe_docker checkout):
@@ -50,7 +50,7 @@ The frontend container must run the same image, otherwise `/assets/ratings/...` 
 ### Bench (no Docker)
 
 ```bash
-bench get-app https://github.com/YOUR_ACCOUNT/ratings.git
+bench get-app https://github.com/AliShaatani/ratings.git
 bench --site <site> install-app ratings
 ```
 
