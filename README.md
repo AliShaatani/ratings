@@ -19,6 +19,43 @@ Evaluation Sessions are internal, read-only batch records created by the Evaluat
 
 ## Installation
 
+### Docker (frappe_docker) — official way
+
+Add Ratings to the `apps.json` you build your image from (see `deploy/apps.json`; drop ERPNext if you don't use it):
+
+```json
+{"url": "https://github.com/YOUR_ACCOUNT/ratings.git", "branch": "main"}
+```
+
+Build the image (from your frappe_docker checkout):
+
+```bash
+docker build \
+  --build-arg=FRAPPE_PATH=https://github.com/frappe/frappe \
+  --build-arg=FRAPPE_BRANCH=version-16 \
+  --secret=id=apps_json,src=apps.json \
+  --tag=custom-frappe:16 \
+  --file=images/layered/Containerfile .
+```
+
+Use that image for **every** service (backend, frontend, websocket, workers, scheduler), then:
+
+```bash
+bench --site <site> install-app ratings
+bench --site <site> migrate
+```
+
+The frontend container must run the same image, otherwise `/assets/ratings/...` (CSS and the Cairo font) returns 404.
+
+### Bench (no Docker)
+
+```bash
+bench get-app https://github.com/YOUR_ACCOUNT/ratings.git
+bench --site <site> install-app ratings
+```
+
+### Notes
+
 From the bench directory, install the app on the target site:
 
 ```bash
