@@ -1,0 +1,173 @@
+{
+ "actions": [],
+ "autoname": "field:military_number",
+ "creation": "2026-11-07 17:11:13.801209",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "personal_details_section",
+  "military_number",
+  "soldier_name",
+  "photo",
+  "personal_details_column",
+  "phone",
+  "category",
+  "unit_assignment_section",
+  "alsiriya",
+  "unit_assignment_column",
+  "battalion",
+  "camp",
+  "connections_tab"
+ ],
+ "fields": [
+  {
+   "fieldname": "personal_details_section",
+   "fieldtype": "Section Break",
+   "label": "Personal Details"
+  },
+  {
+   "fieldname": "military_number",
+   "fieldtype": "Data",
+   "label": "Military Number",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "soldier_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Soldier Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "photo",
+   "fieldtype": "Attach Image",
+   "hidden": 1,
+   "label": "Photo",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "personal_details_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "phone",
+   "fieldtype": "Data",
+   "label": "Phone",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "category",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Category",
+   "options": "Evaluation Category",
+   "reqd": 1
+  },
+  {
+   "fieldname": "unit_assignment_section",
+   "fieldtype": "Section Break",
+   "label": "Unit Assignment"
+  },
+  {
+   "fieldname": "alsiriya",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Alsiriya",
+   "options": "Alsiriya",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "unit_assignment_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fetch_from": "alsiriya.battalion",
+   "fieldname": "battalion",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Battalion",
+   "options": "Battalion",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fetch_from": "alsiriya.camp",
+   "fieldname": "camp",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Camp",
+   "options": "Camp",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "connections_tab",
+   "fieldtype": "Tab Break",
+   "label": "Connections",
+   "show_dashboard": 1
+  }
+ ],
+ "icon": "user",
+ "image_field": "photo",
+ "links": [
+  {
+   "group": "Evaluation Sessions",
+   "is_child_table": 1,
+   "link_doctype": "Session Attendee",
+   "link_fieldname": "soldier",
+   "parent_doctype": "Evaluation Session",
+   "table_fieldname": "attendees"
+  }
+ ],
+ "modified": "2026-11-07 17:35:49.755208",
+ "modified_by": "ali.shaatani@gmail.com",
+ "module": "Ratings",
+ "name": "Soldier",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Ratings Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Ratings Instructor"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "soldier_name",
+ "show_title_field_in_link": 1,
+ "search_fields": "military_number"
+}

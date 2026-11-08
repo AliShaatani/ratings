@@ -1,0 +1,98 @@
+{
+ "actions": [],
+ "autoname": "format:COM-{#####}",
+ "creation": "2026-11-07 17:26:35.219519",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "alsiriya_name",
+  "battalion",
+  "camp",
+  "alsiriya_leader"
+ ],
+ "fields": [
+  {
+   "fieldname": "alsiriya_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Alsiriya Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "battalion",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Battalion",
+   "options": "Battalion",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fetch_from": "battalion.camp",
+   "fieldname": "camp",
+   "fieldtype": "Link",
+   "label": "Camp",
+   "options": "Camp",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "alsiriya_leader",
+   "fieldtype": "Link",
+   "label": "Alsiriya Leader",
+   "link_filters": "[[\"Soldier\", \"category\", \"=\", \"Officer\"]]",
+   "options": "Soldier"
+  }
+ ],
+ "links": [
+  {
+   "group": "Personnel",
+   "link_doctype": "Soldier",
+   "link_fieldname": "alsiriya"
+  }
+ ],
+ "modified": "2026-11-07 17:36:55.484657",
+ "modified_by": "ali.shaatani@gmail.com",
+ "module": "Ratings",
+ "name": "Alsiriya",
+ "naming_rule": "Expression (old style)",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Ratings Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Ratings Instructor"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "alsiriya_name",
+ "show_title_field_in_link": 1
+}

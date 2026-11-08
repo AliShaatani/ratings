@@ -1,0 +1,17 @@
+{
+ "doctype": "Report",
+ "name": "Repeated Absence",
+ "report_name": "Repeated Absence",
+ "ref_doctype": "Soldier Evaluation Log",
+ "report_type": "Script Report",
+ "is_standard": "Yes",
+ "module": "Ratings",
+ "add_total_row": 0,
+ "filters": [
+  {"fieldname": "from_date", "label": "From Date", "fieldtype": "Date"},
+  {"fieldname": "to_date", "label": "To Date", "fieldtype": "Date"},
+  {"fieldname": "alsiriya", "label": "Alsiriya", "fieldtype": "Link", "options": "Alsiriya"},
+  {"fieldname": "battalion", "label": "Battalion", "fieldtype": "Link", "options": "Battalion"}
+ ],
+ "roles": [{"role": "Ratings Instructor"}, {"role": "Ratings Manager"}, {"role": "System Manager"}]
+}

@@ -1,0 +1,119 @@
+{
+ "doctype": "DocType",
+ "name": "Evaluation Template",
+ "module": "Ratings",
+ "custom": 0,
+ "istable": 0,
+ "editable_grid": 0,
+ "track_changes": 1,
+ "field_order": [
+  "evaluation_name",
+  "evaluation_type",
+  "calculation_method",
+  "maximum_score",
+  "attendance_mode",
+  "schedule_days",
+  "is_active",
+  "categories",
+  "items"
+ ],
+ "fields": [
+  {
+   "fieldname": "evaluation_name",
+   "label": "Evaluation Name",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "evaluation_type",
+   "label": "Evaluation Type",
+   "fieldtype": "Select",
+   "options": "Individual\nGroup",
+   "reqd": 1
+  },
+  {
+   "fieldname": "calculation_method",
+   "label": "Calculation Method",
+   "fieldtype": "Select",
+   "options": "Sum\nAverage",
+   "default": "Sum",
+   "reqd": 1
+  },
+  {
+   "fieldname": "maximum_score",
+   "label": "Maximum Score",
+   "fieldtype": "Int",
+   "default": "100",
+   "depends_on": "eval:doc.calculation_method == 'Sum'",
+   "reqd": 1
+  },
+  {
+   "fieldname": "attendance_mode",
+   "label": "Attendance Mode",
+   "fieldtype": "Select",
+   "options": "Roster\nCount Only",
+   "default": "Roster",
+   "depends_on": "eval:doc.evaluation_type == 'Group'",
+   "reqd": 1
+  },
+  {
+   "fieldname": "schedule_days",
+   "label": "Schedule Days",
+   "fieldtype": "Table",
+   "options": "Schedule Day"
+  },
+  {
+   "fieldname": "is_active",
+   "label": "Is Active",
+   "fieldtype": "Check",
+   "default": "1"
+  },
+  {
+   "fieldname": "categories",
+   "label": "Categories",
+   "fieldtype": "Table",
+   "options": "Evaluation Template Category",
+   "reqd": 1
+  },
+  {
+   "fieldname": "items",
+   "label": "Items",
+   "fieldtype": "Table",
+   "options": "Evaluation Item",
+   "reqd": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Ratings Manager",
+   "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Ratings Instructor",
+   "read": 1,
+   "report": 1,
+   "print": 1
+  }
+ ],
+ "autoname": "field:evaluation_name",
+ "title_field": "evaluation_name",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "show_title_field_in_link": 1
+}

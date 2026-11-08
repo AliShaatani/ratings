@@ -1,0 +1,53 @@
+{
+ "doctype": "DocType",
+ "name": "Evaluation Category",
+ "module": "Ratings",
+ "custom": 0,
+ "istable": 0,
+ "editable_grid": 0,
+ "track_changes": 0,
+ "field_order": [
+  "category"
+ ],
+ "fields": [
+  {
+   "fieldname": "category",
+   "label": "Category",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Ratings Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Ratings Instructor",
+   "read": 1
+  }
+ ],
+ "autoname": "field:category",
+ "title_field": "category",
+ "sort_field": "category",
+ "sort_order": "ASC",
+ "show_title_field_in_link": 1
+}

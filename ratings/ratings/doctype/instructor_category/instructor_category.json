@@ -1,0 +1,24 @@
+{
+ "doctype": "DocType",
+ "name": "Instructor Category",
+ "module": "Ratings",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "track_changes": 0,
+ "field_order": [
+  "category"
+ ],
+ "fields": [
+  {
+   "fieldname": "category",
+   "label": "Category",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "columns": 3,
+   "options": "Evaluation Category",
+   "reqd": 1
+  }
+ ],
+ "permissions": []
+}

@@ -1,0 +1,14 @@
+{
+ "doctype": "Page",
+ "name": "ratings",
+ "page_name": "Ratings",
+ "module": "Ratings",
+ "title": "Ratings",
+ "standard": "Yes",
+ "system_page": 0,
+ "roles": [
+  {"role": "Ratings Instructor"},
+  {"role": "Ratings Manager"},
+  {"role": "System Manager"}
+ ]
+}

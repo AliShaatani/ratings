@@ -1,0 +1,109 @@
+{
+ "doctype": "DocType",
+ "name": "Session Attendee",
+ "module": "Ratings",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "track_changes": 0,
+ "field_order": [
+  "soldier",
+  "status",
+  "item_scores",
+  "total_score",
+  "percentage",
+  "soldier_name",
+  "alsiriya",
+  "battalion",
+  "camp",
+  "category"
+ ],
+ "fields": [
+  {
+   "fieldname": "soldier",
+   "label": "Soldier",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "columns": 2,
+   "options": "Soldier",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "columns": 1,
+   "options": "Present\nAbsent",
+   "default": "Present",
+   "reqd": 1
+  },
+  {
+   "fieldname": "item_scores",
+   "label": "Item Scores",
+   "fieldtype": "Code",
+   "options": "JSON",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_score",
+   "label": "Total Score",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "columns": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "percentage",
+   "label": "Percentage",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "columns": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "soldier_name",
+   "label": "Soldier Name",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "alsiriya",
+   "label": "Alsiriya",
+   "fieldtype": "Link",
+   "options": "Alsiriya",
+   "hidden": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "battalion",
+   "label": "Battalion",
+   "fieldtype": "Link",
+   "options": "Battalion",
+   "hidden": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "camp",
+   "label": "Camp",
+   "fieldtype": "Link",
+   "options": "Camp",
+   "hidden": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "category",
+   "label": "Category",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1
+  }
+ ],
+ "permissions": []
+}

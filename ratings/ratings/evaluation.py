@@ -1,0 +1,328 @@
+import json
+
+import frappe
+from frappe import _
+from frappe.utils import getdate, today
+
+
+def _is_manager():
+	return frappe.session.user == "Administrator" or bool(
+		{"Ratings Manager", "System Manager"} & set(frappe.get_roles())
+	)
+
+
+def _get_instructor():
+	instructor = frappe.db.get_value(
+		"Instructor",
+		{"user": frappe.session.user},
+		["name", "camp"],
+		as_dict=True,
+	)
+	if not instructor and _is_manager():
+		return frappe._dict(name=None, camp=None, manager=True)
+	if instructor and _is_manager():
+		instructor.manager = True
+	if not instructor:
+		frappe.throw(_("Your user is not linked to an Instructor record."), frappe.PermissionError)
+	return instructor
+
+
+def _categories(instructor):
+	return frappe.get_all(
+		"Instructor Category",
+		filters={"parent": instructor.name, "parenttype": "Instructor"},
+		pluck="category",
+	)
+
+
+def _ensure_template_access(template_name, category, instructor):
+	template = frappe.get_doc("Evaluation Template", template_name)
+	if not template.is_active:
+		frappe.throw(_("This evaluation template is inactive."))
+	allowed_categories = {
+		row.category
+		for row in frappe.get_all(
+			"Evaluation Template Category",
+			filters={"parent": template.name, "parenttype": "Evaluation Template"},
+			fields=["category"],
+		)
+	}
+	if category not in allowed_categories or (
+		not instructor.get("manager") and category not in _categories(instructor)
+	):
+		frappe.throw(_("You are not permitted to use this evaluation template for the selected category."), frappe.PermissionError)
+	return template
+
+
+def _validate_alsiriya_access(alsiriya_names, category, instructor, battalion=None):
+	alsiriya_names = list(dict.fromkeys(alsiriya_names or []))
+	if not alsiriya_names:
+		frappe.throw(_("Select at least one Alsiriya."))
+	alsiriyas = frappe.get_all(
+		"Alsiriya",
+		filters={"name": ["in", alsiriya_names]},
+		fields=["name", "camp", "battalion"],
+	)
+	if len(alsiriyas) != len(alsiriya_names):
+		frappe.throw(_("One or more selected Alsiriya were not found."))
+	if not instructor.get("manager") and any(alsiriya.camp != instructor.camp for alsiriya in alsiriyas):
+		frappe.throw(_("You can only evaluate Alsiriya in your camp."), frappe.PermissionError)
+	if battalion and any(alsiriya.battalion != battalion for alsiriya in alsiriyas):
+		frappe.throw(_("Every selected Alsiriya must belong to the selected Battalion."))
+	return alsiriyas
+
+
+def _roster(alsiriya_names, category):
+	return frappe.get_all(
+		"Soldier",
+		filters={"alsiriya": ["in", alsiriya_names], "category": category},
+		fields=["name", "soldier_name", "alsiriya", "battalion", "camp", "category"],
+		order_by="soldier_name",
+	)
+
+
+def _items(template):
+	return frappe.get_all(
+		"Evaluation Item",
+		filters={"parent": template.name, "parenttype": "Evaluation Template"},
+		fields=["name", "item_name", "maximum_score"],
+		order_by="idx",
+	)
+
+
+def _already_recorded(template, date, alsiriya_names, soldier_names=None):
+	if soldier_names is not None:
+		logs = frappe.get_all(
+			"Soldier Evaluation Log",
+			filters={
+				"evaluation_template": template,
+				"date": date,
+				"soldier": ["in", soldier_names] if soldier_names else ["in", [""]],
+			},
+			fields=["soldier"],
+		)
+		return [row.soldier for row in logs]
+
+	recorded = set()
+	for session in frappe.get_all(
+		"Evaluation Session",
+		filters={
+			"evaluation_template": template,
+			"date": date,
+			"docstatus": 1,
+			"attendance_mode": "Count Only",
+		},
+		pluck="name",
+	):
+		for row in frappe.get_all(
+			"Session Alsiriya",
+			filters={"parent": session, "parenttype": "Evaluation Session", "alsiriya": ["in", alsiriya_names]},
+			pluck="alsiriya",
+		):
+			recorded.add(row)
+	return sorted(recorded)
+
+
+@frappe.whitelist()
+def get_home_data():
+	instructor = _get_instructor()
+	is_manager = bool(instructor.get("manager"))
+	category_names = None if is_manager else _categories(instructor)
+	date = today()
+	templates = frappe.get_all(
+		"Evaluation Template",
+		filters={"is_active": 1},
+		fields=["name", "evaluation_name", "evaluation_type", "attendance_mode"],
+		order_by="evaluation_name",
+	)
+	eligible_templates = []
+	for template in templates:
+		template_categories = frappe.get_all(
+			"Evaluation Template Category",
+			filters={"parent": template.name, "parenttype": "Evaluation Template"},
+			pluck="category",
+		)
+		template.categories = [
+			category for category in template_categories if category_names is None or category in category_names
+		]
+		if template.categories:
+			eligible_templates.append(template)
+	templates = eligible_templates
+	alsiriyas = frappe.get_all(
+		"Alsiriya",
+		filters={} if is_manager else {"camp": instructor.camp},
+		fields=["name", "alsiriya_name", "battalion", "camp"],
+		order_by="alsiriya_name",
+	)
+	alsiriya_names = [alsiriya.name for alsiriya in alsiriyas]
+	template_names = [template.name for template in templates]
+	recorded = {}
+	sessions = []
+	if alsiriya_names and template_names:
+		sessions = frappe.get_all(
+			"Evaluation Session",
+			filters={
+				"date": date,
+				"docstatus": 1,
+				"evaluation_template": ["in", template_names],
+			},
+			fields=["name", "evaluation_template"],
+		)
+	for session in sessions:
+		for row in frappe.get_all(
+			"Session Alsiriya",
+			filters={
+				"parent": session.name,
+				"parenttype": "Evaluation Session",
+				"alsiriya": ["in", alsiriya_names],
+			},
+			fields=["alsiriya"],
+		):
+			recorded.setdefault(row.alsiriya, []).append(session.evaluation_template)
+	return {
+		"instructor": instructor.name,
+		"is_manager": is_manager,
+		"date": date,
+		"categories": sorted({c for t in templates for c in t.categories}),
+		"camp": instructor.camp,
+		"templates": templates,
+		"alsiriyas": alsiriyas,
+		"recorded": recorded,
+		"setup_message": None,
+	}
+
+
+@frappe.whitelist()
+def get_entry_data(template_name, category, alsiriya_names, date=None, battalion=None):
+	instructor = _get_instructor()
+	if isinstance(alsiriya_names, str):
+		alsiriya_names = json.loads(alsiriya_names)
+	date = getdate(date or today())
+	template = _ensure_template_access(template_name, category, instructor)
+	alsiriyas = _validate_alsiriya_access(alsiriya_names, category, instructor, battalion)
+	if template.evaluation_type == "Individual" and len(alsiriyas) != 1:
+		frappe.throw(_("Individual evaluations require exactly one Alsiriya."))
+
+	soldiers = _roster([alsiriya.name for alsiriya in alsiriyas], category)
+	items = _items(template)
+	attendance_mode = template.attendance_mode if template.evaluation_type == "Group" else "Roster"
+	duplicates = []
+	if template.evaluation_type == "Individual" or attendance_mode == "Roster":
+		duplicates = _already_recorded(
+			template.name,
+			date,
+			[alsiriya.name for alsiriya in alsiriyas],
+			[soldier.name for soldier in soldiers],
+		)
+	else:
+		duplicates = _already_recorded(
+			template.name, date, [alsiriya.name for alsiriya in alsiriyas]
+		)
+	return {
+		"template": {
+			"name": template.name,
+			"evaluation_name": template.evaluation_name,
+			"evaluation_type": template.evaluation_type,
+			"calculation_method": template.calculation_method,
+			"maximum_score": template.maximum_score,
+			"attendance_mode": attendance_mode,
+			"items": items,
+		},
+		"alsiriyas": alsiriyas,
+		"soldiers": soldiers,
+		"total_strength": len(soldiers),
+		"already_recorded": duplicates,
+	}
+
+
+@frappe.whitelist()
+def save_evaluation(payload):
+	instructor = _get_instructor()
+	if isinstance(payload, str):
+		payload = json.loads(payload)
+	if not isinstance(payload, dict):
+		frappe.throw(_("Invalid evaluation data."))
+	attendees = payload.get("attendees") or []
+	if not isinstance(attendees, list) or any(
+		not isinstance(attendee, dict) for attendee in attendees
+	):
+		frappe.throw(_("Invalid attendee data."))
+
+	template = _ensure_template_access(
+		payload.get("evaluation_template"), payload.get("category"), instructor
+	)
+	alsiriya_names = payload.get("alsiriyas") or []
+	alsiriyas = _validate_alsiriya_access(
+		alsiriya_names, payload.get("category"), instructor, payload.get("battalion")
+	)
+	if template.evaluation_type == "Individual" and len(alsiriyas) != 1:
+		frappe.throw(_("Individual evaluations require exactly one Alsiriya."))
+
+	date = getdate(payload.get("date") or today())
+	roster = _roster([alsiriya.name for alsiriya in alsiriyas], payload["category"])
+	attendance_mode = template.attendance_mode if template.evaluation_type == "Group" else "Roster"
+	if attendance_mode == "Count Only":
+		total_strength = payload.get("total_strength")
+		absent_count = payload.get("absent_count")
+		if total_strength is None or absent_count is None:
+			frappe.throw(_("Enter Total Strength and Absent Count for Count Only evaluations."))
+	else:
+		total_strength = len(roster)
+		absent_count = 0
+
+	duplicates = (
+		_already_recorded(template.name, date, [alsiriya.name for alsiriya in alsiriyas])
+		if attendance_mode == "Count Only"
+		else _already_recorded(
+			template.name, date, [alsiriya.name for alsiriya in alsiriyas], [s.name for s in roster]
+		)
+	)
+	if duplicates:
+		frappe.throw(
+			_("This evaluation has already been recorded today for: {0}").format(", ".join(duplicates))
+		)
+
+	session = frappe.get_doc({
+		"doctype": "Evaluation Session",
+		"instructor": instructor.name,
+		"evaluation_template": template.name,
+		"date": date,
+		"category": payload["category"],
+		"battalion": payload.get("battalion"),
+		"alsiriyas": [{"alsiriya": alsiriya.name} for alsiriya in alsiriyas],
+		"total_strength": total_strength,
+		"absent_count": absent_count,
+		"group_scores": payload.get("group_scores") or [],
+	})
+	for attendee_data in attendees:
+		item_scores = attendee_data.get("item_scores") or []
+		if not isinstance(item_scores, list) or any(
+			not isinstance(score, dict) for score in item_scores
+		):
+			frappe.throw(_("Invalid item score data."))
+		session.append(
+			"attendees",
+			{
+				**{key: value for key, value in attendee_data.items() if key != "item_scores"},
+				"item_scores": json.dumps(item_scores, ensure_ascii=False),
+			},
+		)
+	session.flags.ratings_tool_submission = True
+	session.flags.ignore_permissions = True
+	session.insert(ignore_permissions=True)
+	session.submit()
+	results = frappe.get_all(
+		"Soldier Evaluation Log",
+		filters={"session": session.name},
+		fields=["name", "soldier"],
+		order_by="soldier",
+	)
+	group_result = frappe.db.get_value("Group Evaluation Log", {"session": session.name}, "name")
+	if not results and not group_result:
+		frappe.throw(_("The evaluation was saved without creating a result record."))
+	return {
+		"name": session.name,
+		"final_percentage": session.final_percentage,
+		"results": results,
+		"group_result": group_result,
+	}

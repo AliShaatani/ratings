@@ -1,0 +1,137 @@
+{
+ "actions": [],
+ "autoname": "format:{evaluation_template}-{date}-{###}",
+ "creation": "2026-11-07 17:26:35.147936",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "instructor",
+  "session",
+  "evaluation_template",
+  "date",
+  "category",
+  "battalion",
+  "alsiriyas",
+  "total_strength",
+  "present_count",
+  "absent_count",
+  "percentage",
+  "items"
+ ],
+ "fields": [
+  {
+   "fieldname": "instructor",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Instructor",
+   "options": "Instructor",
+   "read_only": 1,
+   "reqd": 0
+  },
+  {
+   "fieldname": "session",
+   "fieldtype": "Link",
+   "label": "Session",
+   "options": "Evaluation Session",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "evaluation_template",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Evaluation Template",
+   "options": "Evaluation Template",
+   "reqd": 1
+  },
+  {
+   "fieldname": "date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "category",
+   "fieldtype": "Select",
+   "label": "Category",
+   "options": "Officer\nSoldier\nRecruit",
+   "reqd": 1
+  },
+  {
+   "fieldname": "battalion",
+   "fieldtype": "Link",
+   "label": "Battalion",
+   "options": "Battalion",
+   "search_index": 1
+  },
+  {
+   "fieldname": "alsiriyas",
+   "fieldtype": "Table",
+   "label": "Alsiriya",
+   "options": "Group Log Alsiriya"
+  },
+  {
+   "fieldname": "total_strength",
+   "fieldtype": "Int",
+   "label": "Total Strength"
+  },
+  {
+   "fieldname": "present_count",
+   "fieldtype": "Int",
+   "label": "Present Count"
+  },
+  {
+   "fieldname": "absent_count",
+   "fieldtype": "Int",
+   "label": "Absent Count"
+  },
+  {
+   "fieldname": "percentage",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "label": "Percentage"
+  },
+  {
+   "fieldname": "items",
+   "fieldtype": "Table",
+   "label": "Items",
+   "options": "Group Log Item"
+  }
+ ],
+ "links": [],
+ "modified": "2026-11-07 18:07:25.482621",
+ "modified_by": "ali.shaatani@gmail.com",
+ "module": "Ratings",
+ "name": "Group Evaluation Log",
+ "naming_rule": "Expression (old style)",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Ratings Manager"
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  },
+  {
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Ratings Instructor"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

@@ -1,0 +1,27 @@
+{
+ "app": "ratings",
+ "charts": [],
+ "content": "[{\"id\":\"ratings-links\",\"type\":\"card\",\"data\":{\"card_name\":\"Ratings Tools\",\"col\":4}}]",
+ "doctype": "Workspace",
+ "icon": "star",
+ "is_hidden": 0,
+ "label": "Ratings",
+ "links": [
+  {"hidden": 0, "label": "Ratings Dashboard", "link_to": "ratings", "link_type": "Page", "type": "Link"},
+  {"hidden": 0, "label": "Evaluation Tool", "link_to": "evaluation-entry", "link_type": "Page", "type": "Link"},
+  {"hidden": 0, "label": "Evaluation Template", "link_to": "Evaluation Template", "link_type": "DocType", "type": "Link"},
+  {"hidden": 0, "label": "Evaluation Results", "link_to": "Soldier Evaluation Log", "link_type": "DocType", "type": "Link"},
+  {"hidden": 0, "label": "Group Evaluation Results", "link_to": "Group Evaluation Log", "link_type": "DocType", "type": "Link"},
+  {"hidden": 0, "label": "Soldier Progress", "link_to": "Soldier Progress", "link_type": "Report", "type": "Link"},
+  {"hidden": 0, "label": "Repeated Absence", "link_to": "Repeated Absence", "link_type": "Report", "type": "Link"},
+  {"hidden": 0, "label": "Unit Averages", "link_to": "Unit Averages", "link_type": "Report", "type": "Link"},
+  {"hidden": 0, "label": "Instructor Activity", "link_to": "Instructor Activity", "link_type": "Report", "type": "Link"}
+ ],
+ "module": "Ratings",
+ "name": "Ratings",
+ "public": 1,
+ "roles": [],
+ "shortcuts": [
+  {"color": "Blue", "doc_view": "List", "label": "Evaluation Tool", "link_to": "evaluation-entry", "type": "Page"}
+ ]
+}

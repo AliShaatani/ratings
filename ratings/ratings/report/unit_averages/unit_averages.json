@@ -1,0 +1,19 @@
+{
+ "doctype": "Report",
+ "name": "Unit Averages",
+ "report_name": "Unit Averages",
+ "ref_doctype": "Group Evaluation Log",
+ "report_type": "Script Report",
+ "is_standard": "Yes",
+ "module": "Ratings",
+ "add_total_row": 0,
+ "filters": [
+  {"fieldname": "evaluation_template", "label": "Evaluation Template", "fieldtype": "Link", "options": "Evaluation Template", "reqd": 1},
+  {"fieldname": "from_date", "label": "From Date", "fieldtype": "Date"},
+  {"fieldname": "to_date", "label": "To Date", "fieldtype": "Date"},
+  {"fieldname": "camp", "label": "Camp", "fieldtype": "Link", "options": "Camp"},
+  {"fieldname": "alsiriya", "label": "Alsiriya", "fieldtype": "Link", "options": "Alsiriya"},
+  {"fieldname": "battalion", "label": "Battalion", "fieldtype": "Link", "options": "Battalion"}
+ ],
+ "roles": [{"role": "Ratings Instructor"}, {"role": "Ratings Manager"}, {"role": "System Manager"}]
+}

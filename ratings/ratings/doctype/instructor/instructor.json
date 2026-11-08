@@ -1,0 +1,139 @@
+{
+ "doctype": "DocType",
+ "name": "Instructor",
+ "module": "Ratings",
+ "custom": 0,
+ "istable": 0,
+ "editable_grid": 0,
+ "track_changes": 0,
+ "field_order": [
+  "personal_details_section",
+  "military_number",
+  "instructor_name",
+  "photo",
+  "personal_details_column",
+  "phone",
+  "blood_group",
+  "next_of_kin_phone",
+  "instructor_details_section",
+  "camp",
+  "user",
+  "categories",
+  "connections_tab"
+ ],
+ "fields": [
+  {
+   "fieldname": "personal_details_section",
+   "label": "Personal Details",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "military_number",
+   "label": "Military Number",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "instructor_name",
+   "label": "Instructor Name",
+   "fieldtype": "Data",
+   "reqd": 1
+  },
+  {
+   "fieldname": "photo",
+   "label": "Photo",
+   "fieldtype": "Attach Image",
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "personal_details_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "phone",
+   "label": "Phone",
+   "fieldtype": "Data",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "blood_group",
+   "label": "Blood Group",
+   "fieldtype": "Select",
+   "options": "A+\nA-\nB+\nB-\nAB+\nAB-\nO+\nO-",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "next_of_kin_phone",
+   "label": "Next of Kin Phone",
+   "fieldtype": "Data",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "instructor_details_section",
+   "label": "Instructor Details",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "camp",
+   "label": "Camp",
+   "fieldtype": "Link",
+   "options": "Camp",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "user",
+   "label": "User",
+   "fieldtype": "Link",
+   "options": "User",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "categories",
+   "label": "Categories",
+   "fieldtype": "Table MultiSelect",
+   "options": "Instructor Category"
+  },
+  {
+   "fieldname": "connections_tab",
+   "label": "Connections",
+   "fieldtype": "Tab Break",
+   "show_dashboard": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Ratings Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  }
+ ],
+ "autoname": "field:military_number",
+ "title_field": "instructor_name",
+ "image_field": "photo",
+ "icon": "user",
+ "show_title_field_in_link": 1,
+ "search_fields": "military_number"
+}

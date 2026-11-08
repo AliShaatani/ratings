@@ -1,0 +1,161 @@
+{
+ "actions": [],
+ "autoname": ".evaluation_template.-.date.-.###",
+ "creation": "2026-11-07 17:26:35.312332",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "soldier",
+  "instructor",
+  "session",
+  "evaluation_template",
+  "date",
+  "status",
+  "total_score",
+  "maximum_score",
+  "percentage",
+  "category",
+  "alsiriya",
+  "battalion",
+  "camp",
+  "items"
+ ],
+ "fields": [
+  {
+   "fieldname": "soldier",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Soldier",
+   "options": "Soldier",
+   "reqd": 1
+  },
+  {
+   "fieldname": "instructor",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Instructor",
+   "options": "Instructor",
+   "read_only": 1,
+   "reqd": 0
+  },
+  {
+   "fieldname": "session",
+   "fieldtype": "Link",
+   "label": "Session",
+   "options": "Evaluation Session",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "evaluation_template",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Evaluation Template",
+   "options": "Evaluation Template",
+   "reqd": 1
+  },
+  {
+   "fieldname": "date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "Present\nAbsent",
+   "reqd": 1
+  },
+  {
+   "fieldname": "total_score",
+   "fieldtype": "Float",
+   "label": "Total Score"
+  },
+  {
+   "fieldname": "maximum_score",
+   "fieldtype": "Float",
+   "label": "Maximum Score"
+  },
+  {
+   "fieldname": "percentage",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "label": "Percentage"
+  },
+  {
+   "fieldname": "category",
+   "fieldtype": "Select",
+   "label": "Category",
+   "options": "Officer\nSoldier\nRecruit",
+   "reqd": 1
+  },
+  {
+   "fieldname": "alsiriya",
+   "fieldtype": "Link",
+   "label": "Alsiriya",
+   "options": "Alsiriya",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "battalion",
+   "fieldtype": "Link",
+   "label": "Battalion",
+   "options": "Battalion",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "camp",
+   "fieldtype": "Link",
+   "label": "Camp",
+   "options": "Camp",
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "items",
+   "fieldtype": "Table",
+   "label": "Items",
+   "options": "Log Item"
+  }
+ ],
+ "links": [],
+ "modified": "2026-11-07 18:13:13.974283",
+ "modified_by": "ali.shaatani@gmail.com",
+ "module": "Ratings",
+ "name": "Soldier Evaluation Log",
+ "naming_rule": "Expression",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Ratings Manager"
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  },
+  {
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Ratings Instructor"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

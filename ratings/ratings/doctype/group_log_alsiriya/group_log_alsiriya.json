@@ -1,0 +1,25 @@
+{
+ "doctype": "DocType",
+ "name": "Group Log Alsiriya",
+ "module": "Ratings",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "track_changes": 0,
+ "field_order": [
+  "alsiriya"
+ ],
+ "fields": [
+  {
+   "fieldname": "alsiriya",
+   "label": "Alsiriya",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "columns": 2,
+   "options": "Alsiriya",
+   "reqd": 1,
+   "search_index": 1
+  }
+ ],
+ "permissions": []
+}

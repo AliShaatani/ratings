@@ -1,0 +1,24 @@
+{
+ "doctype": "DocType",
+ "name": "Evaluation Template Category",
+ "module": "Ratings",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 1,
+ "track_changes": 0,
+ "field_order": [
+  "category"
+ ],
+ "fields": [
+  {
+   "fieldname": "category",
+   "label": "Category",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "columns": 2,
+   "options": "Officer\nSoldier\nRecruit",
+   "reqd": 1
+  }
+ ],
+ "permissions": []
+}

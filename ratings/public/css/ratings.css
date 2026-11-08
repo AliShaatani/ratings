@@ -1,0 +1,168 @@
+.ratings-page {
+	padding-bottom: 32px;
+}
+
+.ratings-page__intro {
+	margin-bottom: 24px;
+}
+
+.ratings-card {
+	background: var(--card-bg);
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-md);
+	margin-bottom: 16px;
+	padding: 18px;
+}
+
+.ratings-card__title {
+	font-size: 16px;
+	font-weight: 600;
+}
+
+.ratings-card__actions {
+	display: flex;
+	gap: 8px;
+	margin-top: 16px;
+}
+
+.ratings-card__actions select {
+	min-width: 0;
+}
+
+.ratings-recorded,
+.ratings-pending {
+	margin-top: 10px;
+}
+
+.ratings-recorded {
+	color: var(--green-700);
+}
+
+.ratings-pending {
+	color: var(--text-muted);
+}
+
+.ratings-entry__filters {
+	display: grid;
+	gap: 16px;
+	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+.ratings-alsiriya-picker {
+	margin-bottom: 16px;
+}
+
+.ratings-alsiriya-option {
+	display: inline-flex;
+	gap: 6px;
+	margin: 4px 16px 4px 0;
+}
+
+.ratings-count-fields {
+	display: flex;
+	gap: 16px;
+	margin: 16px 0;
+}
+
+.ratings-count-fields label {
+	max-width: 240px;
+	width: 100%;
+}
+
+.ratings-group-scores {
+	margin: 20px 0;
+}
+
+.ratings-absent-row {
+	opacity: 0.55;
+}
+
+.ratings-entry__results {
+	margin-top: 24px;
+}
+
+@media (max-width: 600px) {
+	.ratings-card__actions,
+	.ratings-count-fields {
+		flex-direction: column;
+	}
+}
+
+/* Evaluation Session form */
+.ratings-session-form .form-layout .form-section {
+	background: var(--card-bg, #fff);
+	border: 1px solid var(--border-color, #e5e7eb);
+	border-radius: 14px;
+	box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
+	margin-bottom: 16px;
+	padding: 18px 22px;
+}
+.ratings-session-form .form-layout .section-head {
+	color: var(--primary, #4f46e5);
+	font-size: 13px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	margin-bottom: 12px;
+	text-transform: uppercase;
+}
+.ratings-session-form .form-control {
+	border-radius: 8px;
+}
+.ratings-session-form .form-dashboard-section .indicator-pill {
+	border-radius: 999px;
+	font-size: 13px;
+	margin-right: 6px;
+	padding: 4px 12px;
+}
+.ratings-session-form .grid-row .data-row:hover {
+	background: var(--bg-light-gray, #f8f9fa);
+}
+
+/* Evaluation Tool – modern look */
+.ratings-modern .ratings-entry__filters,
+.ratings-modern .ratings-alsiriya-picker,
+.ratings-modern .ratings-entry__results {
+	background: var(--card-bg, #fff);
+	border: 1px solid var(--border-color, #e5e7eb);
+	border-radius: 14px;
+	box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
+	padding: 20px 22px;
+}
+.ratings-modern .ratings-entry__filters,
+.ratings-modern .ratings-alsiriya-picker {
+	margin-bottom: 16px;
+}
+.ratings-modern label {
+	color: var(--text-muted);
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.03em;
+	text-transform: uppercase;
+}
+.ratings-modern .form-control {
+	border-radius: 8px;
+}
+.ratings-modern .ratings-alsiriya-option {
+	background: var(--control-bg, #f3f4f6);
+	border-radius: 999px;
+	cursor: pointer;
+	margin: 4px 8px 4px 0;
+	padding: 6px 14px;
+	text-transform: none;
+	font-size: 13px;
+	letter-spacing: 0;
+	color: var(--text-color);
+}
+.ratings-modern .ratings-alsiriya-option:has(input:checked) {
+	background: var(--primary, #4f46e5);
+	color: #fff;
+}
+.ratings-modern .btn {
+	border-radius: 8px;
+	font-weight: 600;
+}
+.ratings-modern .table {
+	border-collapse: separate;
+	border-radius: 10px;
+	overflow: hidden;
+}

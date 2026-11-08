@@ -1,0 +1,73 @@
+{
+ "doctype": "DocType",
+ "name": "Camp",
+ "module": "Ratings",
+ "custom": 0,
+ "istable": 0,
+ "editable_grid": 0,
+ "track_changes": 0,
+ "field_order": [
+  "camp_name"
+ ],
+ "fields": [
+  {
+   "fieldname": "camp_name",
+   "label": "Camp Name",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Ratings Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Ratings Instructor",
+   "read": 1,
+   "report": 1,
+   "print": 1
+  }
+ ],
+ "autoname": "field:camp_name",
+ "title_field": "camp_name",
+ "links": [
+  {
+   "group": "Personnel",
+   "link_doctype": "Battalion",
+   "link_fieldname": "camp"
+  },
+  {
+   "group": "Personnel",
+   "link_doctype": "Alsiriya",
+   "link_fieldname": "camp"
+  },
+  {
+   "group": "Personnel",
+   "link_doctype": "Soldier",
+   "link_fieldname": "camp"
+  }
+ ],
+ "show_title_field_in_link": 1
+}
