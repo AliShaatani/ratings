@@ -87,6 +87,11 @@
    "read": 1,
    "report": 1,
    "role": "Ratings Instructor"
+  },
+  {
+   "role": "Ratings Directory Reader",
+   "read": 1,
+   "print": 1
   }
  ],
  "row_format": "Dynamic",

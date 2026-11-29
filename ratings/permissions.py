@@ -6,9 +6,19 @@ def _is_manager(user=None):
 	return user == "Administrator" or bool({"Ratings Manager", "System Manager"} & set(frappe.get_roles(user)))
 
 
+def _can_read_directory(user):
+	"""Managers, and other apps' users holding the read-only directory role."""
+	return _is_manager(user) or "Ratings Directory Reader" in frappe.get_roles(user)
+
+
+def has_app_permission():
+	"""Whether the Ratings tile is shown to the current user."""
+	return _is_manager() or "Ratings Instructor" in frappe.get_roles()
+
+
 def get_camp_query(user=None):
 	user = user or frappe.session.user
-	if _is_manager(user):
+	if _can_read_directory(user):
 		return ""
 	camp = frappe.db.get_value("Instructor", {"user": user}, "camp")
 	return f"`tabCamp`.name = {frappe.db.escape(camp)}" if camp else "1=0"
@@ -16,7 +26,7 @@ def get_camp_query(user=None):
 
 def get_battalion_query(user=None):
 	user = user or frappe.session.user
-	if _is_manager(user):
+	if _can_read_directory(user):
 		return ""
 	camp = frappe.db.get_value("Instructor", {"user": user}, "camp")
 	return f"`tabBattalion`.camp = {frappe.db.escape(camp)}" if camp else "1=0"
@@ -24,7 +34,7 @@ def get_battalion_query(user=None):
 
 def get_alsiriya_query(user=None):
 	user = user or frappe.session.user
-	if _is_manager(user):
+	if _can_read_directory(user):
 		return ""
 	camp = frappe.db.get_value("Instructor", {"user": user}, "camp")
 	return f"`tabAlsiriya`.camp = {frappe.db.escape(camp)}" if camp else "1=0"
@@ -32,7 +42,7 @@ def get_alsiriya_query(user=None):
 
 def get_soldier_query(user=None):
 	user = user or frappe.session.user
-	if _is_manager(user):
+	if _can_read_directory(user):
 		return ""
 	instructor = frappe.db.get_value("Instructor", {"user": user}, ["name", "camp"], as_dict=True)
 	if not instructor:

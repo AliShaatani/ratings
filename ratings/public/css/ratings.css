@@ -73,7 +73,8 @@
 	margin: 20px 0;
 }
 
-.ratings-absent-row {
+.ratings-absent-row,
+.ratings-excused-row {
 	opacity: 0.55;
 }
 

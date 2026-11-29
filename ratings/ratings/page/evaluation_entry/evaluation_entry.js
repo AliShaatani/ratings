@@ -215,8 +215,9 @@ class RatingsEvaluationEntry {
 			? `<div class="ratings-count-fields">
 					<label>${__("Total Strength")}<input type="number" min="0" step="1" required class="form-control" data-field="total-strength" value="${data.total_strength}"></label>
 					<label>${__("Absent Count")}<input type="number" min="0" step="1" required class="form-control" data-field="absent-count" value="0"></label>
+					<label>${__("In Jail Count")}<input type="number" min="0" step="1" required class="form-control" data-field="excused-count" value="${data.excused_count}"></label>
 				</div>`
-			: `<p class="text-muted">${__("Registered strength")}: ${soldiers.length}</p>`;
+			: `<p class="text-muted">${__("Registered strength")}: ${soldiers.length}${data.excused_count ? ` · ${__("In Jail")}: ${data.excused_count}` : ""}</p>`;
 		const itemHeadings = template.items
 			.map((item) => `<th>${frappe.utils.escape_html(item.item_name)}${template.calculation_method === "Sum" ? ` (${item.maximum_score})` : " (%)"}</th>`)
 			.join("");
@@ -241,12 +242,14 @@ class RatingsEvaluationEntry {
 						<thead><tr><th>${__("Soldier")}</th><th>${__("Status")}</th>${isGroup ? "" : itemHeadings}</tr></thead>
 						<tbody>${soldiers
 							.map(
-								(soldier) => `<tr data-soldier="${frappe.utils.escape_html(soldier.name)}">
+								(soldier) => `<tr data-soldier="${frappe.utils.escape_html(soldier.name)}" class="${soldier.forced_status ? "ratings-excused-row" : ""}">
 									<td>${frappe.utils.escape_html(soldier.soldier_name)} <span class="text-muted">${frappe.utils.escape_html(soldier.name)}</span></td>
-									<td><select class="form-control ratings-status"><option value="Present">${__("Present")}</option><option value="Absent">${__("Absent")}</option></select></td>
+									<td>${soldier.forced_status
+										? `<span class="indicator-pill orange">${__(soldier.forced_status)}</span><input type="hidden" class="ratings-status" value="${frappe.utils.escape_html(soldier.forced_status)}">`
+										: `<select class="form-control ratings-status"><option value="Present">${__("Present")}</option><option value="Absent">${__("Absent")}</option></select>`}</td>
 									${isGroup ? "" : template.items
 										.map(
-											(item) => `<td><input type="number" min="0" max="${template.calculation_method === "Sum" ? item.maximum_score : 100}" step="0.01" required class="form-control ratings-person-score" data-item="${frappe.utils.escape_html(item.name)}"></td>`
+											(item) => `<td><input type="number" min="0" max="${template.calculation_method === "Sum" ? item.maximum_score : 100}" step="0.01" ${soldier.forced_status ? "disabled" : "required"} class="form-control ratings-person-score" data-item="${frappe.utils.escape_html(item.name)}"></td>`
 										)
 										.join("")}
 								</tr>`
@@ -327,6 +330,7 @@ class RatingsEvaluationEntry {
 		if (isCountOnly) {
 			payload.total_strength = this.page.main.find('[data-field="total-strength"]').val();
 			payload.absent_count = this.page.main.find('[data-field="absent-count"]').val();
+			payload.excused_count = this.page.main.find('[data-field="excused-count"]').val();
 		}
 		frappe.call("ratings.ratings.evaluation.save_evaluation", { payload }).then(({ message }) => {
 			const resultCount = (message.results || []).length;

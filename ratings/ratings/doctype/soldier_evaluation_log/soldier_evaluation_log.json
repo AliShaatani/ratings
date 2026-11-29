@@ -66,7 +66,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Status",
-   "options": "Present\nAbsent",
+   "options": "Present\nAbsent\nIn Jail",
    "reqd": 1
   },
   {
@@ -87,9 +87,9 @@
   },
   {
    "fieldname": "category",
-   "fieldtype": "Select",
+   "fieldtype": "Link",
    "label": "Category",
-   "options": "Officer\nSoldier\nRecruit",
+   "options": "Evaluation Category",
    "reqd": 1
   },
   {

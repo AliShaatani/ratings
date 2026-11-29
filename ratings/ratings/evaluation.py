@@ -4,6 +4,9 @@ import frappe
 from frappe import _
 from frappe.utils import getdate, today
 
+from ratings.ratings.roster import get_categories, get_roster
+from ratings.ratings.scoring import get_template_categories, get_template_items
+
 
 def _is_manager():
 	return frappe.session.user == "Administrator" or bool(
@@ -30,7 +33,11 @@ def _get_instructor():
 def _categories(instructor):
 	return frappe.get_all(
 		"Instructor Category",
-		filters={"parent": instructor.name, "parenttype": "Instructor"},
+		filters={
+			"parent": instructor.name,
+			"parenttype": "Instructor",
+			"category": ["in", get_categories() or [""]],
+		},
 		pluck="category",
 	)
 
@@ -39,14 +46,7 @@ def _ensure_template_access(template_name, category, instructor):
 	template = frappe.get_doc("Evaluation Template", template_name)
 	if not template.is_active:
 		frappe.throw(_("This evaluation template is inactive."))
-	allowed_categories = {
-		row.category
-		for row in frappe.get_all(
-			"Evaluation Template Category",
-			filters={"parent": template.name, "parenttype": "Evaluation Template"},
-			fields=["category"],
-		)
-	}
+	allowed_categories = set(get_template_categories(template.name)) & set(get_categories())
 	if category not in allowed_categories or (
 		not instructor.get("manager") and category not in _categories(instructor)
 	):
@@ -70,24 +70,6 @@ def _validate_alsiriya_access(alsiriya_names, category, instructor, battalion=No
 	if battalion and any(alsiriya.battalion != battalion for alsiriya in alsiriyas):
 		frappe.throw(_("Every selected Alsiriya must belong to the selected Battalion."))
 	return alsiriyas
-
-
-def _roster(alsiriya_names, category):
-	return frappe.get_all(
-		"Soldier",
-		filters={"alsiriya": ["in", alsiriya_names], "category": category},
-		fields=["name", "soldier_name", "alsiriya", "battalion", "camp", "category"],
-		order_by="soldier_name",
-	)
-
-
-def _items(template):
-	return frappe.get_all(
-		"Evaluation Item",
-		filters={"parent": template.name, "parenttype": "Evaluation Template"},
-		fields=["name", "item_name", "maximum_score"],
-		order_by="idx",
-	)
 
 
 def _already_recorded(template, date, alsiriya_names, soldier_names=None):
@@ -127,7 +109,7 @@ def _already_recorded(template, date, alsiriya_names, soldier_names=None):
 def get_home_data():
 	instructor = _get_instructor()
 	is_manager = bool(instructor.get("manager"))
-	category_names = None if is_manager else _categories(instructor)
+	category_names = get_categories() if is_manager else _categories(instructor)
 	date = today()
 	templates = frappe.get_all(
 		"Evaluation Template",
@@ -137,13 +119,8 @@ def get_home_data():
 	)
 	eligible_templates = []
 	for template in templates:
-		template_categories = frappe.get_all(
-			"Evaluation Template Category",
-			filters={"parent": template.name, "parenttype": "Evaluation Template"},
-			pluck="category",
-		)
 		template.categories = [
-			category for category in template_categories if category_names is None or category in category_names
+			category for category in get_template_categories(template.name) if category in category_names
 		]
 		if template.categories:
 			eligible_templates.append(template)
@@ -203,8 +180,8 @@ def get_entry_data(template_name, category, alsiriya_names, date=None, battalion
 	if template.evaluation_type == "Individual" and len(alsiriyas) != 1:
 		frappe.throw(_("Individual evaluations require exactly one Alsiriya."))
 
-	soldiers = _roster([alsiriya.name for alsiriya in alsiriyas], category)
-	items = _items(template)
+	soldiers = get_roster([alsiriya.name for alsiriya in alsiriyas], category, date)
+	items = get_template_items(template.name)
 	attendance_mode = template.attendance_mode if template.evaluation_type == "Group" else "Roster"
 	duplicates = []
 	if template.evaluation_type == "Individual" or attendance_mode == "Roster":
@@ -231,6 +208,7 @@ def get_entry_data(template_name, category, alsiriya_names, date=None, battalion
 		"alsiriyas": alsiriyas,
 		"soldiers": soldiers,
 		"total_strength": len(soldiers),
+		"excused_count": sum(bool(soldier.forced_status) for soldier in soldiers),
 		"already_recorded": duplicates,
 	}
 
@@ -259,16 +237,18 @@ def save_evaluation(payload):
 		frappe.throw(_("Individual evaluations require exactly one Alsiriya."))
 
 	date = getdate(payload.get("date") or today())
-	roster = _roster([alsiriya.name for alsiriya in alsiriyas], payload["category"])
+	roster = get_roster([alsiriya.name for alsiriya in alsiriyas], payload["category"], date)
 	attendance_mode = template.attendance_mode if template.evaluation_type == "Group" else "Roster"
 	if attendance_mode == "Count Only":
 		total_strength = payload.get("total_strength")
 		absent_count = payload.get("absent_count")
 		if total_strength is None or absent_count is None:
 			frappe.throw(_("Enter Total Strength and Absent Count for Count Only evaluations."))
+		excused_count = payload.get("excused_count") or 0
 	else:
 		total_strength = len(roster)
 		absent_count = 0
+		excused_count = 0
 
 	duplicates = (
 		_already_recorded(template.name, date, [alsiriya.name for alsiriya in alsiriyas])
@@ -292,6 +272,7 @@ def save_evaluation(payload):
 		"alsiriyas": [{"alsiriya": alsiriya.name} for alsiriya in alsiriyas],
 		"total_strength": total_strength,
 		"absent_count": absent_count,
+		"excused_count": excused_count,
 		"group_scores": payload.get("group_scores") or [],
 	})
 	for attendee_data in attendees:

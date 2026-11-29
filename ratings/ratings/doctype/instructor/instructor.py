@@ -15,7 +15,21 @@ class Instructor(Document):
 			frappe.throw(_("Link the instructor to an enabled System User."))
 
 	def on_update(self):
+		self.sync_roles()
+
+	def sync_roles(self):
+		"""Give the user the role of each selected category, and no other category's role."""
+		role_by_category = dict(
+			frappe.get_all("Evaluation Category", fields=["name", "instructor_role"], as_list=True)
+		)
+		wanted = {role_by_category.get(row.category) for row in self.categories} - {None, ""}
+		managed = set(role_by_category.values()) - {None, ""}
+
 		user = frappe.get_doc("User", self.user)
-		if "Ratings Instructor" not in {row.role for row in user.roles}:
-			user.append_roles("Ratings Instructor")
-			user.save(ignore_permissions=True)
+		current = {row.role for row in user.roles}
+		added, removed = wanted - current, (managed - wanted) & current
+		if not added and not removed:
+			return
+		user.roles = [row for row in user.roles if row.role not in removed]
+		user.append_roles(*added)
+		user.save(ignore_permissions=True)

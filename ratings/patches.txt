@@ -1,1 +1,5 @@
+[pre_model_sync]
 ratings.patches.backfill_session_camp
+
+[post_model_sync]
+ratings.patches.configure_evaluation_categories

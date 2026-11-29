@@ -1,10 +1,10 @@
-import json
-from math import isfinite
-
 import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
+
+from ratings.ratings import scoring
+from ratings.ratings.roster import SELECTABLE_STATUSES, get_categories, get_roster, is_excused
 
 
 class EvaluationSession(Document):
@@ -57,6 +57,8 @@ class EvaluationSession(Document):
 			self.calculation_method = template.calculation_method
 			self.attendance_mode = template.attendance_mode if template.evaluation_type == "Group" else "Roster"
 			self.maximum_score = template.maximum_score if template.calculation_method == "Sum" else 100
+			if self.category not in get_categories():
+				frappe.throw(_("This category is not evaluated with Ratings."), frappe.PermissionError)
 			instructor_categories = set(
 				frappe.get_all(
 					"Instructor Category",
@@ -64,25 +66,14 @@ class EvaluationSession(Document):
 					pluck="category",
 				)
 			)
-			template_categories = set(
-				frappe.get_all(
-					"Evaluation Template Category",
-					filters={"parent": template.name, "parenttype": "Evaluation Template"},
-					pluck="category",
-				)
-			)
+			template_categories = set(scoring.get_template_categories(template.name))
 			if self.category not in template_categories or (
 				not self._is_manager() and self.category not in instructor_categories
 			):
 				frappe.throw(_("The instructor and template must both be eligible for the selected category."))
 		elif self.evaluation_type not in ("Individual", "Group") or self.calculation_method not in ("Sum", "Average"):
 			frappe.throw(_("The session is missing its evaluation configuration snapshot."))
-		items = frappe.get_all(
-			"Evaluation Item",
-			filters={"parent": template.name, "parenttype": "Evaluation Template"},
-			fields=["name", "item_name", "maximum_score"],
-			order_by="idx",
-		)
+		items = scoring.get_template_items(template.name)
 		self._template_items = {item.name: item for item in items}
 		if not self._template_items and not self.flags.ratings_existing_submitted:
 			frappe.throw(_("The selected template has no evaluation items."))
@@ -171,48 +162,42 @@ class EvaluationSession(Document):
 
 	def _validate_strength_and_attendance(self):
 		if self.attendance_mode == "Count Only":
-			for fieldname in ("total_strength", "absent_count"):
-				value = self.get(fieldname)
-				if value is None or value == "":
-					if fieldname == "total_strength":
-						frappe.throw(_("Enter Total Strength for a Count Only evaluation."))
-					value = 0
-				try:
-					number = float(value)
-				except (TypeError, ValueError):
-					label = _("Total Strength") if fieldname == "total_strength" else _("Absent Count")
-					frappe.throw(_("{0} must be a whole number.").format(label))
-				if not isfinite(number) or not number.is_integer():
-					label = _("Total Strength") if fieldname == "total_strength" else _("Absent Count")
-					frappe.throw(_("{0} must be a whole number.").format(label))
-				self.set(fieldname, int(number))
-			if self.total_strength < 0:
-				frappe.throw(_("Total Strength cannot be negative."))
-			if self.absent_count < 0 or self.absent_count > self.total_strength:
-				frappe.throw(_("Absent Count must be between zero and Total Strength."))
-			self.present_count = self.total_strength - self.absent_count
+			scoring.validate_counts(self, excused_field="excused_count")
 			return
 
-		self.total_strength = (
-			len(self.attendees)
-			if self.flags.ratings_existing_submitted
-			else len(self._get_roster())
-		)
-		if self.evaluation_type == "Individual" or self.attendance_mode == "Roster":
-			absent = sum(attendee.status == "Absent" for attendee in self.attendees)
-			self.absent_count = absent
-			self.present_count = self.total_strength - absent
+		# Forced statuses must be in place before anyone is counted.
+		self._apply_forced_statuses()
+		self.total_strength = len(self.attendees)
+		self.absent_count = sum(attendee.status == "Absent" for attendee in self.attendees)
+		self.excused_count = sum(is_excused(attendee.status) for attendee in self.attendees)
+		self.present_count = self.total_strength - self.absent_count - self.excused_count
 
-	def _get_roster(self):
-		return frappe.get_all(
-			"Soldier",
-			filters={
-				"alsiriya": ["in", list(self._alsiriyas)],
-				"category": self.category,
-			},
-			fields=["name", "soldier_name", "alsiriya", "battalion", "camp", "category"],
-			order_by="soldier_name",
-		)
+	def _apply_forced_statuses(self):
+		"""Take excused statuses from the server: the roster, or the original logs on an amendment."""
+		if self.flags.ratings_existing_submitted:
+			forced = {
+				row.soldier: row.status
+				for row in frappe.get_all(
+					"Soldier Evaluation Log",
+					filters={"session": self.name},
+					fields=["soldier", "status"],
+				)
+				if is_excused(row.status)
+			}
+		else:
+			self._roster = {
+				soldier.name: soldier for soldier in get_roster(self._alsiriyas, self.category, self.date)
+			}
+			forced = {
+				name: soldier.forced_status
+				for name, soldier in self._roster.items()
+				if soldier.forced_status
+			}
+		for attendee in self.attendees:
+			if attendee.soldier in forced:
+				attendee.status = forced[attendee.soldier]
+			elif attendee.status not in SELECTABLE_STATUSES:
+				frappe.throw(_("Attendance status must be Present or Absent."))
 
 	def _validate_attendees(self):
 		attendee_names = [row.soldier for row in self.attendees if row.soldier]
@@ -231,13 +216,11 @@ class EvaluationSession(Document):
 			if set(attendee_names) != original_soldiers:
 				frappe.throw(_("Amendments cannot add or remove soldiers from the original roster."))
 		else:
-			roster = {soldier.name: soldier for soldier in self._get_roster()}
+			roster = self._roster
 			if set(attendee_names) != set(roster):
 				frappe.throw(_("The attendee list must contain every registered soldier in the selected Alsiriya and category."))
 
 		for attendee in self.attendees:
-			if attendee.status not in ("Present", "Absent"):
-				frappe.throw(_("Attendance status must be Present or Absent."))
 			soldier = None
 			if not self.flags.ratings_existing_submitted:
 				soldier = roster.get(attendee.soldier)
@@ -248,25 +231,14 @@ class EvaluationSession(Document):
 				attendee.battalion = soldier.battalion
 				attendee.camp = soldier.camp
 				attendee.category = soldier.category
-			if attendee.status == "Absent":
+			if attendee.status != "Present":
 				attendee.item_scores = "[]"
 				attendee.total_score = 0
 				attendee.percentage = 0
 			elif self.evaluation_type == "Individual":
 				scores = self._get_attendee_scores(attendee)
 				attendee.total_score, attendee.percentage = self._validate_scores(scores)
-				attendee.item_scores = json.dumps(
-					[
-						{
-							"evaluation_item": row.evaluation_item,
-							"score": row.score,
-							"item_name": row.item_name,
-							"maximum_score": row.maximum_score,
-						}
-						for row in scores
-					],
-					ensure_ascii=False,
-				)
+				attendee.item_scores = scoring.dump_item_scores(scores)
 			elif self._get_attendee_scores(attendee):
 				frappe.throw(_("Group Roster scores must be entered once in Group Scores, not per soldier."))
 			else:
@@ -275,18 +247,7 @@ class EvaluationSession(Document):
 			frappe.throw(_("An Individual evaluation must include at least one soldier."))
 
 	def _get_attendee_scores(self, attendee):
-		rows = attendee.get("item_scores") or []
-		if isinstance(rows, str):
-			try:
-				rows = json.loads(rows)
-			except json.JSONDecodeError:
-				frappe.throw(_("Attendee item scores contain invalid JSON."))
-		if not isinstance(rows, list) or any(
-			not isinstance(row, (dict, frappe._dict)) and not hasattr(row, "evaluation_item")
-			for row in rows
-		):
-			frappe.throw(_("Attendee item scores must be a list of score records."))
-		return [frappe._dict(row) if isinstance(row, dict) else row for row in rows]
+		return scoring.parse_item_scores(attendee.get("item_scores"))
 
 	def _validate_group_scores(self):
 		if self.evaluation_type != "Group":
@@ -294,50 +255,16 @@ class EvaluationSession(Document):
 		self._validate_scores(self.group_scores)
 
 	def _validate_scores(self, rows):
-		scores = [row.evaluation_item for row in rows if row.evaluation_item]
-		if len(scores) != len(set(scores)):
-			frappe.throw(_("An evaluation item can only be scored once."))
-		if not self.flags.ratings_existing_submitted and set(scores) != set(self._template_items):
-			frappe.throw(_("Enter exactly one score for every item in the selected template."))
-
-		total = 0
-		for row in rows:
-			item = self._template_items.get(row.evaluation_item)
-			if (
-				self.flags.ratings_existing_submitted
-				and row.item_name
-				and row.maximum_score is not None
-			):
-				item_name = row.item_name
-				maximum = flt(row.maximum_score)
-			elif item:
-				item_name = item.item_name
-				maximum = flt(item.maximum_score) if self.calculation_method == "Sum" else 100
-				row.item_name = item_name
-				row.maximum_score = maximum
-			else:
-				frappe.throw(_("An evaluation item is missing its historical snapshot."))
-			if row.score is None or row.score == "":
-				frappe.throw(_("Enter a score for {0}.").format(item_name))
-			try:
-				score = float(row.score)
-			except (TypeError, ValueError):
-				frappe.throw(_("Score for {0} must be a number.").format(item_name))
-			if not isfinite(score) or score < 0 or score > maximum:
-				frappe.throw(
-					_("Score for {0} must be between 0 and {1}.").format(item_name, maximum)
-				)
-			row.score = score
-			total += score
-		return total, self._percentage(rows)
+		return scoring.validate_scores(
+			rows,
+			self._template_items,
+			self.calculation_method,
+			self.maximum_score,
+			existing_submitted=self.flags.ratings_existing_submitted,
+		)
 
 	def _percentage(self, rows):
-		if not rows:
-			return 0
-		total = sum(flt(row.score) for row in rows)
-		if self.calculation_method == "Average":
-			return total / len(rows)
-		return total / flt(self.maximum_score) * 100 if flt(self.maximum_score) else 0
+		return scoring.percentage(rows, self.calculation_method, self.maximum_score)
 
 	def on_submit(self):
 		self._regenerate_logs()
@@ -428,6 +355,7 @@ class EvaluationSession(Document):
 			"total_strength": self.total_strength,
 			"present_count": self.present_count,
 			"absent_count": self.absent_count,
+			"excused_count": self.excused_count,
 			"percentage": self.final_percentage,
 			"alsiriyas": [{"alsiriya": alsiriya.name} for alsiriya in alsiriyas],
 			"items": [

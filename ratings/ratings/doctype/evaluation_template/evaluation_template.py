@@ -36,3 +36,12 @@ class EvaluationTemplate(Document):
 		categories = [row.category for row in self.categories if row.category]
 		if len(categories) != len(set(categories)):
 			frappe.throw(_("A category can only be selected once."))
+		subjects = set(
+			frappe.get_all(
+				"Evaluation Category",
+				filters={"name": ["in", categories]},
+				pluck="subject_doctype",
+			)
+		)
+		if len(subjects) > 1:
+			frappe.throw(_("All categories of a template must evaluate the same kind of person."))

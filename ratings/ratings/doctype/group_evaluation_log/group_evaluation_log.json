@@ -15,6 +15,7 @@
   "total_strength",
   "present_count",
   "absent_count",
+  "excused_count",
   "percentage",
   "items"
  ],
@@ -53,9 +54,9 @@
   },
   {
    "fieldname": "category",
-   "fieldtype": "Select",
+   "fieldtype": "Link",
    "label": "Category",
-   "options": "Officer\nSoldier\nRecruit",
+   "options": "Evaluation Category",
    "reqd": 1
   },
   {
@@ -85,6 +86,13 @@
    "fieldname": "absent_count",
    "fieldtype": "Int",
    "label": "Absent Count"
+  },
+  {
+   "fieldname": "excused_count",
+   "label": "In Jail Count",
+   "fieldtype": "Int",
+   "default": "0",
+   "read_only": 1
   },
   {
    "fieldname": "percentage",

@@ -19,6 +19,7 @@ add_to_apps_screen = [
 		"logo": "/assets/ratings/images/ratings.svg",
 		"title": "Ratings",
 		"route": "/app/ratings",
+		"has_permission": "ratings.permissions.has_app_permission",
 	}
 ]
 

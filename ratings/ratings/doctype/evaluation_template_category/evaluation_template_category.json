@@ -13,10 +13,10 @@
   {
    "fieldname": "category",
    "label": "Category",
-   "fieldtype": "Select",
+   "fieldtype": "Link",
    "in_list_view": 1,
    "columns": 2,
-   "options": "Officer\nSoldier\nRecruit",
+   "options": "Evaluation Category",
    "reqd": 1
   }
  ],

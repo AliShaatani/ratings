@@ -7,7 +7,9 @@
  "editable_grid": 0,
  "track_changes": 0,
  "field_order": [
-  "category"
+  "category",
+  "subject_doctype",
+  "instructor_role"
  ],
  "fields": [
   {
@@ -17,6 +19,26 @@
    "reqd": 1,
    "unique": 1,
    "in_list_view": 1
+  },
+  {
+   "fieldname": "subject_doctype",
+   "label": "Evaluates",
+   "fieldtype": "Link",
+   "options": "DocType",
+   "reqd": 1,
+   "default": "Soldier",
+   "in_list_view": 1,
+   "search_index": 1,
+   "description": "The kind of person this category describes. Ratings evaluates Soldier categories; other apps evaluate their own."
+  },
+  {
+   "fieldname": "instructor_role",
+   "label": "Instructor Role",
+   "fieldtype": "Link",
+   "options": "Role",
+   "default": "Ratings Instructor",
+   "in_list_view": 1,
+   "description": "Role granted to the users of Instructors who evaluate this category."
   }
  ],
  "permissions": [

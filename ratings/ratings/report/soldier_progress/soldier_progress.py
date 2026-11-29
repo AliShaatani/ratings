@@ -23,7 +23,8 @@ def execute(filters=None):
 	]
 	data = frappe.db.sql(
 		f"""
-		select log.name as log, log.date, log.evaluation_template, log.status, log.percentage,
+		select log.name as log, log.date, log.evaluation_template, log.status,
+			case when log.status in ('Present', 'Absent') then log.percentage end as percentage,
 			(select group_concat(concat(item.item_name, ': ', item.score, '/', item.maximum_score) separator ', ')
 			 from `tabLog Item` item where item.parent = log.name) as item_breakdown
 		from `tabSoldier Evaluation Log` log

@@ -22,21 +22,28 @@ def before_install():
 
 
 def _ensure_evaluation_categories():
+	# Starting values only: a site may rename or replace them afterwards.
+	if frappe.db.count("Evaluation Category"):
+		return
 	for category in ("Officer", "Soldier", "Recruit"):
-		if not frappe.db.exists("Evaluation Category", category):
-			frappe.get_doc(
-				{
-					"doctype": "Evaluation Category",
-					"category": category,
-				}
-			).insert(ignore_permissions=True)
+		frappe.get_doc(
+			{
+				"doctype": "Evaluation Category",
+				"category": category,
+				"subject_doctype": "Soldier",
+				"instructor_role": "Ratings Instructor",
+			}
+		).insert(ignore_permissions=True)
 
 
 def _ensure_arabic_translations():
+	import_arabic_translations(Path(__file__).parent / "translations" / "ar.csv")
+
+
+def import_arabic_translations(translation_file):
 	if not frappe.db.exists("Language", "ar"):
 		frappe.throw("Arabic language (ar) is required to install Ratings translations.")
 
-	translation_file = Path(__file__).parent / "translations" / "ar.csv"
 	with translation_file.open(encoding="utf-8", newline="") as file:
 		translations = [row for row in csv.reader(file) if len(row) >= 2]
 
@@ -106,7 +113,7 @@ def _backfill_result_instructors():
 
 
 def _ensure_roles():
-	for role_name in ("Ratings Manager", "Ratings Instructor"):
+	for role_name in ("Ratings Manager", "Ratings Instructor", "Ratings Directory Reader"):
 		if not frappe.db.exists("Role", role_name):
 			frappe.get_doc(
 				{
