@@ -6,11 +6,11 @@ from ratings.ratings.report.utils import add_instructor_scope
 
 def execute(filters=None):
 	filters = frappe._dict(filters or {})
-	group_conditions = ["group_log.evaluation_template = %s"]
+	group_conditions = ["group_log.evaluation_template = %s", "group_session.attendance_mode = 'Count Only'"]
 	group_values = [filters.evaluation_template]
 	individual_conditions = [
 		"soldier_log.evaluation_template = %s",
-		"eval_session.evaluation_type = 'Individual'",
+		"eval_session.attendance_mode = 'Roster'",
 	]
 	individual_values = [filters.evaluation_template]
 	for key, operator in (("from_date", ">="), ("to_date", "<=")):
@@ -20,22 +20,22 @@ def execute(filters=None):
 			individual_conditions.append(f"soldier_log.date {operator} %s")
 			individual_values.append(filters[key])
 	if filters.get("camp"):
-		group_conditions.append("group_session.camp = %s")
+		group_conditions.append("unit.camp = %s")
 		group_values.append(filters.camp)
-		individual_conditions.append("eval_session.camp = %s")
+		individual_conditions.append("soldier_log.camp = %s")
 		individual_values.append(filters.camp)
 	if filters.get("battalion"):
-		group_conditions.append("group_log.battalion = %s")
+		group_conditions.append("unit.battalion = %s")
 		group_values.append(filters.battalion)
 		individual_conditions.append("soldier_log.battalion = %s")
 		individual_values.append(filters.battalion)
 	if filters.get("alsiriya"):
-		group_conditions.append("group_alsiriya.alsiriya = %s")
+		group_conditions.append("unit.alsiriya = %s")
 		group_values.append(filters.alsiriya)
 		individual_conditions.append("soldier_log.alsiriya = %s")
 		individual_values.append(filters.alsiriya)
 	add_instructor_scope(group_conditions, group_values, "group_session")
-	add_instructor_scope(individual_conditions, individual_values, "eval_session")
+	add_instructor_scope(individual_conditions, individual_values, "eval_session", "soldier_log")
 
 	columns = [
 		{"label": _("Alsiriya"), "fieldname": "alsiriya", "fieldtype": "Link", "options": "Alsiriya", "width": 160},
@@ -54,12 +54,18 @@ def execute(filters=None):
 			sum(unit_sessions.absent_count) as absent_count,
 			sum(unit_sessions.excused_count) as excused_count
 		from (
-			select group_alsiriya.alsiriya, group_log.battalion, group_log.name as session_id,
-				group_log.percentage, group_log.present_count, group_log.absent_count,
-				group_log.excused_count
+			select unit.alsiriya, unit.battalion, group_log.session as session_id, group_log.percentage,
+				case when shared.units = 1 then group_log.present_count end as present_count,
+				case when shared.units = 1 then group_log.absent_count end as absent_count,
+				case when shared.units = 1 then group_log.excused_count end as excused_count
 			from `tabGroup Evaluation Log` group_log
 			join `tabEvaluation Session` group_session on group_session.name = group_log.session
-			join `tabGroup Log Alsiriya` group_alsiriya on group_alsiriya.parent = group_log.name
+			join `tabSession Alsiriya` unit on unit.parent = group_session.name and unit.parenttype = 'Evaluation Session'
+			-- A head count covering several Alsiriya cannot be divided between them.
+			join (
+				select parent, count(*) as units from `tabSession Alsiriya`
+				where parenttype = 'Evaluation Session' group by parent
+			) shared on shared.parent = group_session.name
 			where {' AND '.join(group_conditions)}
 			union all
 			select soldier_log.alsiriya, soldier_log.battalion, soldier_log.session as session_id,

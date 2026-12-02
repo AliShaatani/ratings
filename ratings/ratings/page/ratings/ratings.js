@@ -22,7 +22,7 @@ frappe.pages["ratings"].on_page_load = function (wrapper) {
 					<div class="col-md-6">
 						<div class="ratings-card">
 							<div class="ratings-card__title">${frappe.utils.escape_html(alsiriya.alsiriya_name)}</div>
-							<div class="text-muted">${frappe.utils.escape_html(alsiriya.battalion || "")}</div>
+							<div class="text-muted">${frappe.utils.escape_html(alsiriya.battalion_name || "")}</div>
 							${done.length ? `<div class="ratings-recorded">${__("Recorded today")}: ${done.map(frappe.utils.escape_html).join(", ")}</div>` : `<div class="ratings-pending">${__("No evaluation recorded today")}</div>`}
 							<div class="ratings-card__actions">
 								<select class="form-control ratings-template">${choices}</select>

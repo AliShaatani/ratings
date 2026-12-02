@@ -12,7 +12,7 @@ def execute(filters=None):
 		if filters.get(key):
 			conditions.append(f"log.{key} {operator} %s")
 			values.append(filters[key])
-	add_instructor_scope(conditions, values, "eval_session")
+	add_instructor_scope(conditions, values, "eval_session", "log")
 	columns = [
 		{"label": _("Evaluation Log"), "fieldname": "log", "fieldtype": "Link", "options": "Soldier Evaluation Log", "width": 160},
 		{"label": _("Date"), "fieldname": "date", "fieldtype": "Date", "width": 110},
@@ -25,7 +25,7 @@ def execute(filters=None):
 		f"""
 		select log.name as log, log.date, log.evaluation_template, log.status,
 			case when log.status in ('Present', 'Absent') then log.percentage end as percentage,
-			(select group_concat(concat(item.item_name, ': ', item.score, '/', item.maximum_score) separator ', ')
+			(select group_concat(concat(item.item_name, ': ', cast(item.score as double), '/', cast(item.maximum_score as double)) order by item.idx separator ', ')
 			 from `tabLog Item` item where item.parent = log.name) as item_breakdown
 		from `tabSoldier Evaluation Log` log
 		join `tabEvaluation Session` eval_session on eval_session.name = log.session
@@ -35,4 +35,6 @@ def execute(filters=None):
 		values,
 		as_dict=True,
 	)
+	for row in data:
+		row.status = _(row.status)
 	return columns, data

@@ -12,7 +12,6 @@
   "calculation_method",
   "maximum_score",
   "attendance_mode",
-  "schedule_days",
   "is_active",
   "categories",
   "items"
@@ -23,7 +22,8 @@
    "label": "Evaluation Name",
    "fieldtype": "Data",
    "reqd": 1,
-   "unique": 1
+   "unique": 1,
+   "length": 100
   },
   {
    "fieldname": "evaluation_type",
@@ -56,12 +56,6 @@
    "default": "Roster",
    "depends_on": "eval:doc.evaluation_type == 'Group'",
    "reqd": 1
-  },
-  {
-   "fieldname": "schedule_days",
-   "label": "Schedule Days",
-   "fieldtype": "Table",
-   "options": "Schedule Day"
   },
   {
    "fieldname": "is_active",

@@ -18,6 +18,7 @@
   "instructor_details_section",
   "camp",
   "user",
+  "must_change_password",
   "categories",
   "connections_tab"
  ],
@@ -53,22 +54,26 @@
   },
   {
    "fieldname": "phone",
-   "label": "Phone",
+   "label": "Phone Number",
    "fieldtype": "Data",
-   "permlevel": 1
+   "permlevel": 1,
+   "options": "Phone",
+   "mandatory_depends_on": "eval:!doc.user",
+   "description": "Without a linked user, the instructor signs in to the mobile app with the military number, and this number as the first password."
   },
   {
    "fieldname": "blood_group",
    "label": "Blood Group",
    "fieldtype": "Select",
-   "options": "A+\nA-\nB+\nB-\nAB+\nAB-\nO+\nO-",
+   "options": "\nA+\nA-\nB+\nB-\nAB+\nAB-\nO+\nO-",
    "permlevel": 1
   },
   {
    "fieldname": "next_of_kin_phone",
    "label": "Next of Kin Phone",
    "fieldtype": "Data",
-   "permlevel": 1
+   "permlevel": 1,
+   "options": "Phone"
   },
   {
    "fieldname": "instructor_details_section",
@@ -88,8 +93,16 @@
    "label": "User",
    "fieldtype": "Link",
    "options": "User",
-   "reqd": 1,
-   "unique": 1
+   "unique": 1,
+   "description": "Leave empty to create a mobile app account automatically."
+  },
+  {
+   "fieldname": "must_change_password",
+   "label": "Must Change Password",
+   "fieldtype": "Check",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "categories",
@@ -128,6 +141,18 @@
    "print": 1,
    "email": 1,
    "share": 1
+  },
+  {
+   "role": "Ratings Manager",
+   "permlevel": 1,
+   "read": 1,
+   "write": 1
+  },
+  {
+   "role": "System Manager",
+   "permlevel": 1,
+   "read": 1,
+   "write": 1
   }
  ],
  "autoname": "field:military_number",

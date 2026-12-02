@@ -30,9 +30,6 @@ class EvaluationTemplate(Document):
 			for item in self.items:
 				item.maximum_score = 100
 
-		scheduled_days = [row.day for row in self.schedule_days if row.day]
-		if len(scheduled_days) != len(set(scheduled_days)):
-			frappe.throw(_("A schedule day can only be selected once."))
 		categories = [row.category for row in self.categories if row.category]
 		if len(categories) != len(set(categories)):
 			frappe.throw(_("A category can only be selected once."))
@@ -45,3 +42,28 @@ class EvaluationTemplate(Document):
 		)
 		if len(subjects) > 1:
 			frappe.throw(_("All categories of a template must evaluate the same kind of person."))
+		if self.evaluation_type == "Individual":
+			self.attendance_mode = "Roster"
+		self.validate_unused_if_changed()
+
+	def validate_unused_if_changed(self):
+		"""Recorded results refer to these rules, so they cannot change under them."""
+		before = self.get_doc_before_save()
+		if not before or self.get_rules() == before.get_rules():
+			return
+		if any(
+			frappe.db.exists(doctype, {"evaluation_template": self.name, "docstatus": 1})
+			for doctype in frappe.get_hooks("ratings_session_doctypes")
+		):
+			frappe.throw(
+				_("This template already has results. Create a new template instead of changing its type or items.")
+			)
+
+	def get_rules(self):
+		return (
+			self.evaluation_type,
+			self.calculation_method,
+			self.evaluation_type == "Group" and self.attendance_mode,
+			flt(self.maximum_score),
+			[(item.name, item.item_name, flt(item.maximum_score)) for item in self.items],
+		)

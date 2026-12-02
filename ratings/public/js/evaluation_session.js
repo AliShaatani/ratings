@@ -12,7 +12,7 @@ frappe.ui.form.on("Evaluation Session", {
 		frm.dashboard.clear_headline();
 		frm.dashboard.set_headline(
 			`<span class="indicator-pill ${tone}">${__("Final Score")}: ${pct}%</span>
-			 <span class="indicator-pill gray">${frappe.utils.escape_html(frm.doc.category || "")}</span>
+			 <span class="indicator-pill gray">${frappe.utils.escape_html(__(frm.doc.category || ""))}</span>
 			 <span class="indicator-pill blue">${frappe.utils.escape_html(frm.doc.camp || "")}</span>`
 		);
 	},

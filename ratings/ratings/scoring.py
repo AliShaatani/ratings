@@ -5,7 +5,44 @@ from math import isfinite
 
 import frappe
 from frappe import _
-from frappe.utils import flt
+from frappe.utils import flt, getdate, today
+
+EARLIEST_DATE = "2000-01-01"
+
+
+def parse_payload(value, kind, message):
+	"""A JSON request argument as `kind` (dict or list), or a readable error."""
+	try:
+		value = frappe.parse_json(value)
+	except ValueError:
+		frappe.throw(message)
+	if not isinstance(value, kind):
+		frappe.throw(message)
+	return value
+
+
+def validate_date(value):
+	date = getdate(value or today())
+	if date > getdate(today()):
+		frappe.throw(_("{0} cannot be in the future.").format(_("Date")))
+	if date < getdate(EARLIEST_DATE):
+		frappe.throw(_("{0} is too old.").format(_("Date")))
+	return date
+
+
+def lock(doctype, names):
+	"""Save evaluations of the same unit one after the other, so duplicate checks see each other."""
+	if getattr(frappe.local, "request", None):
+		# Reads follow a snapshot taken before the lock was free; start a new one after it.
+		frappe.db.rollback()
+	# In one order, so two overlapping saves cannot deadlock.
+	for name in sorted({str(name) for name in names}):
+		frappe.db.get_value(doctype, name, "name", for_update=True)
+
+
+def require_present(present_count):
+	if present_count <= 0:
+		frappe.throw(_("A group cannot be evaluated when nobody is present."))
 
 
 def get_template_items(template_name):
@@ -63,27 +100,21 @@ def percentage(rows, calculation_method, maximum_score):
 	return total / flt(maximum_score) * 100 if flt(maximum_score) else 0
 
 
-def validate_scores(rows, template_items, calculation_method, maximum_score, existing_submitted=False):
+def validate_scores(rows, template_items, calculation_method, maximum_score):
 	"""Check `rows` against the template, fill their item snapshot, return (total, percentage)."""
 	scores = [row.evaluation_item for row in rows if row.evaluation_item]
 	if len(scores) != len(set(scores)):
 		frappe.throw(_("An evaluation item can only be scored once."))
-	if not existing_submitted and set(scores) != set(template_items):
+	if len(scores) != len(rows) or set(scores) != set(template_items):
 		frappe.throw(_("Enter exactly one score for every item in the selected template."))
 
 	total = 0
 	for row in rows:
-		item = template_items.get(row.evaluation_item)
-		if existing_submitted and row.item_name and row.maximum_score is not None:
-			item_name = row.item_name
-			maximum = flt(row.maximum_score)
-		elif item:
-			item_name = item.item_name
-			maximum = flt(item.maximum_score) if calculation_method == "Sum" else 100
-			row.item_name = item_name
-			row.maximum_score = maximum
-		else:
-			frappe.throw(_("An evaluation item is missing its historical snapshot."))
+		item = template_items[row.evaluation_item]
+		item_name = item.item_name
+		maximum = flt(item.maximum_score) if calculation_method == "Sum" else 100
+		row.item_name = item_name
+		row.maximum_score = maximum
 		if row.score is None or row.score == "":
 			frappe.throw(_("Enter a score for {0}.").format(item_name))
 		try:

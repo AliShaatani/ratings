@@ -54,7 +54,8 @@
    "fieldname": "phone",
    "fieldtype": "Data",
    "label": "Phone",
-   "permlevel": 1
+   "permlevel": 1,
+   "options": "Phone"
   },
   {
    "fieldname": "category",
@@ -167,6 +168,18 @@
    "role": "Ratings Directory Reader",
    "read": 1,
    "print": 1
+  },
+  {
+   "role": "Ratings Manager",
+   "permlevel": 1,
+   "read": 1,
+   "write": 1
+  },
+  {
+   "role": "System Manager",
+   "permlevel": 1,
+   "read": 1,
+   "write": 1
   }
  ],
  "row_format": "Dynamic",

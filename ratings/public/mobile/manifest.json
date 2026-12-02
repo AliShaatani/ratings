@@ -1,0 +1,17 @@
+{
+	"id": "/instructor-app",
+	"name": "التقييمات · اللواء 444 قتال",
+	"short_name": "التقييمات",
+	"start_url": "/instructor-app",
+	"scope": "/instructor-app",
+	"display": "standalone",
+	"orientation": "portrait",
+	"lang": "ar",
+	"dir": "rtl",
+	"background_color": "#161011",
+	"theme_color": "#161011",
+	"icons": [
+		{ "src": "/assets/ratings/mobile/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+		{ "src": "/assets/ratings/mobile/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+	]
+}

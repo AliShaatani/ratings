@@ -1,5 +1,9 @@
 frappe.pages["evaluation-entry"].on_page_load = function (wrapper) {
-	new RatingsEvaluationEntry(wrapper);
+	wrapper.entry = new RatingsEvaluationEntry(wrapper);
+};
+
+frappe.pages["evaluation-entry"].on_page_show = function (wrapper) {
+	wrapper.entry?.apply_route_options();
 };
 
 class RatingsEvaluationEntry {
@@ -9,14 +13,32 @@ class RatingsEvaluationEntry {
 			title: __("Evaluation Tool"),
 			single_column: true,
 		});
-		this.route_options = frappe.route_options || {};
-		this.selectedAlsiriyaNames = new Set(this.route_options.alsiriya ? [this.route_options.alsiriya] : []);
-		frappe.route_options = null;
+		this.route_options = {};
+		this.selectedAlsiriyaNames = new Set();
 		this.render_form();
 		frappe.call("ratings.ratings.evaluation.get_home_data").then(({ message }) => {
 			this.home = message;
 			this.populate_form();
 		});
+	}
+
+	apply_route_options() {
+		if (!this.home || !frappe.route_options?.template) return;
+		this.route_options = frappe.route_options;
+		frappe.route_options = null;
+		const { template, alsiriya } = this.route_options;
+		this.selectedAlsiriyaNames = new Set(alsiriya ? [alsiriya] : []);
+		this.clear_entry();
+		this.template_control.set_value(template).then(() => this.update_categories(this.route_options.category));
+		this.battalion_control.set_value("");
+		this.render_alsiriyas();
+	}
+
+	clear_entry() {
+		// A list loaded for other choices must not be saved under the new ones.
+		this.data = null;
+		this.loaded = null;
+		this.page.main.find('[data-field="entry-body"]').empty();
 	}
 
 	render_form() {
@@ -38,7 +60,7 @@ class RatingsEvaluationEntry {
 					</div>
 					<div class="form-group">
 						<label>${__("Date")}</label>
-						<input type="date" class="form-control" data-field="date">
+						<input type="date" class="form-control" data-field="date" max="${frappe.datetime.get_today()}">
 					</div>
 				</div>
 				<div class="form-group ratings-alsiriya-picker">
@@ -60,7 +82,11 @@ class RatingsEvaluationEntry {
 				get_query: () => ({
 					filters: { name: ["in", (this.home?.templates || []).map((row) => row.name)] },
 				}),
-				change: () => this.home && this.update_categories(),
+				change: () => {
+					if (!this.home) return;
+					this.clear_entry();
+					this.update_categories();
+				},
 			},
 			parent: this.page.main.find('[data-field="template-wrap"]'),
 			render_input: true,
@@ -72,7 +98,11 @@ class RatingsEvaluationEntry {
 				fieldname: "camp",
 				label: __("Camp"),
 				placeholder: __("Select Camp"),
-				change: () => this.home && this.on_camp_change(),
+				change: () => {
+					if (!this.home) return;
+					this.clear_entry();
+					this.on_camp_change();
+				},
 			},
 			parent: this.page.main.find('[data-field="camp-wrap"]'),
 			render_input: true,
@@ -88,12 +118,19 @@ class RatingsEvaluationEntry {
 					const camp = this.camp_control.get_value();
 					return camp ? { filters: { camp } } : {};
 				},
-				change: () => this.home && this.render_alsiriyas(),
+				change: () => {
+					if (!this.home) return;
+					this.clear_entry();
+					this.render_alsiriyas();
+				},
 			},
 			parent: this.page.main.find('[data-field="battalion-wrap"]'),
 			render_input: true,
 		});
 		this.page.main.find('[data-action="load"]').on("click", () => this.load_roster());
+		this.page.main.on("change", '[data-field="category"], [data-field="date"], [data-field="alsiriyas"]', () =>
+			this.clear_entry()
+		);
 		this.page.main.on("input", '[data-field="alsiriya-search"]', () => this.render_alsiriyas());
 		this.page.main.on("change", '[data-field="alsiriyas"] input[type="checkbox"]', (event) => {
 			if (event.target.checked) {
@@ -109,25 +146,25 @@ class RatingsEvaluationEntry {
 			this.page.main.html(`<div class="alert alert-info">${frappe.utils.escape_html(this.home.setup_message)}</div>`);
 			return;
 		}
-		if (this.route_options.template) this.template_control.set_value(this.route_options.template);
 		this.camp_control.set_value(this.home.camp || "");
 		this.on_camp_change(false);
 		this.page.main.find('[data-field="date"]').val(this.home.date);
 		this.update_categories();
 		this.render_alsiriyas();
+		this.apply_route_options();
 	}
 
-	update_categories() {
+	update_categories(wanted) {
 		const name = this.template_control.get_value();
 		const template = (this.home.templates || []).find((row) => row.name === name);
 		const categories = template ? template.categories : [];
-		const current = this.page.main.find('[data-field="category"]').val();
+		const current = wanted || this.page.main.find('[data-field="category"]').val();
 		this.set_options(
 			"category",
-			categories.map((category) => ({ name: category })),
+			categories.map((category) => ({ name: category, label: __(category) })),
 			"name",
-			"name",
-			categories.includes(current) ? current : this.route_options.category
+			"label",
+			categories.includes(current) ? current : undefined
 		);
 	}
 
@@ -160,16 +197,22 @@ class RatingsEvaluationEntry {
 		const selectedAlsiriyas = this.selectedAlsiriyaNames;
 		const alsiriyas = (this.home.alsiriyas || []).filter(
 			(alsiriya) =>
-				(!camp || alsiriya.camp === camp) &&
-				(!battalion || alsiriya.battalion === battalion) &&
-				(!search || `${alsiriya.alsiriya_name} ${alsiriya.name}`.toLowerCase().includes(search))
+				(!camp || alsiriya.camp === camp) && (!battalion || alsiriya.battalion === battalion)
 		);
-		const html = alsiriyas
+		// Nothing outside the chosen camp and battalion stays selected unseen.
+		const offered = new Set(alsiriyas.map((alsiriya) => alsiriya.name));
+		for (const name of selectedAlsiriyas) if (!offered.has(name)) selectedAlsiriyas.delete(name);
+		const shown = alsiriyas.filter(
+			(alsiriya) =>
+				selectedAlsiriyas.has(alsiriya.name) ||
+				`${alsiriya.alsiriya_name} ${alsiriya.battalion_name || ""}`.toLowerCase().includes(search)
+		);
+		const html = shown
 			.map(
 				(alsiriya) => `
 					<label class="ratings-alsiriya-option">
 						<input type="checkbox" value="${frappe.utils.escape_html(alsiriya.name)}" ${selectedAlsiriyas.has(alsiriya.name) ? "checked" : ""}>
-						<span>${frappe.utils.escape_html(alsiriya.alsiriya_name)}</span>
+						<span>${frappe.utils.escape_html(alsiriya.alsiriya_name)} <small class="text-muted">${frappe.utils.escape_html(alsiriya.battalion_name || "")}</small></span>
 					</label>`
 			)
 			.join("");
@@ -193,14 +236,25 @@ class RatingsEvaluationEntry {
 			frappe.msgprint(__("Individual evaluations require exactly one Alsiriya."));
 			return;
 		}
-		this.page.main.find('[data-field="entry-body"]').html(`<p class="text-muted">${__("Loading roster...")}</p>`);
-		frappe.call("ratings.ratings.evaluation.get_entry_data", {
-			template_name: template,
+		const loaded = {
 			category,
-			alsiriya_names: alsiriyas,
+			alsiriyas,
 			date: this.page.main.find('[data-field="date"]').val(),
-			battalion: this.battalion_control.get_value(),
-		}).then(({ message }) => this.render_entry(message));
+			battalion: this.battalion_control.get_value() || null,
+		};
+		this.clear_entry();
+		this.loaded = loaded;
+		this.page.main.find('[data-field="entry-body"]').html(`<p class="text-muted">${__("Loading roster...")}</p>`);
+		frappe
+			.call("ratings.ratings.evaluation.get_entry_data", {
+				template_name: template,
+				category,
+				alsiriya_names: alsiriyas,
+				date: loaded.date,
+				battalion: loaded.battalion,
+			})
+			.then(({ message }) => this.loaded === loaded && this.render_entry(message))
+			.catch(() => this.clear_entry());
 	}
 
 	render_entry(data) {
@@ -261,7 +315,7 @@ class RatingsEvaluationEntry {
 			<div class="ratings-entry__results">
 				${duplicateWarning}
 				<h3>${frappe.utils.escape_html(template.evaluation_name)}</h3>
-				<p class="text-muted">${template.evaluation_type} · ${template.calculation_method} · ${template.attendance_mode}</p>
+				<p class="text-muted">${__(template.evaluation_type)} · ${__(template.calculation_method)} · ${__(template.attendance_mode)}</p>
 				${strengthFields}
 				${groupScoreInputs}
 				${peopleTable}
@@ -304,10 +358,7 @@ class RatingsEvaluationEntry {
 		}
 		const payload = {
 			evaluation_template: template.name,
-			category: this.page.main.find('[data-field="category"]').val(),
-			battalion: this.battalion_control.get_value() || null,
-			date: this.page.main.find('[data-field="date"]').val(),
-			alsiriyas: this.selected_alsiriyas(),
+			...this.loaded,
 			group_scores: template.evaluation_type === "Group"
 				? this.page.main.find(".ratings-group-score").map((_, input) => ({
 					evaluation_item: input.dataset.item,
@@ -332,7 +383,16 @@ class RatingsEvaluationEntry {
 			payload.absent_count = this.page.main.find('[data-field="absent-count"]').val();
 			payload.excused_count = this.page.main.find('[data-field="excused-count"]').val();
 		}
-		frappe.call("ratings.ratings.evaluation.save_evaluation", { payload }).then(({ message }) => {
+		if (this.saving) return;
+		this.saving = true;
+		const request = frappe.call({
+			method: "ratings.ratings.evaluation.save_evaluation",
+			args: { payload },
+			freeze: true,
+		});
+		request.always(() => (this.saving = false));
+		request.then(({ message }) => {
+			this.clear_entry();
 			const resultCount = (message.results || []).length;
 			frappe.show_alert({
 				message: resultCount

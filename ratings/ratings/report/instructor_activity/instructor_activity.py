@@ -1,5 +1,6 @@
 import frappe
 from frappe import _
+from frappe.utils import today
 
 from ratings.ratings.report.utils import add_instructor_scope
 
@@ -22,13 +23,13 @@ def execute(filters=None):
 	data = frappe.db.sql(
 		f"""
 		select eval_session.instructor, count(*) as session_count, max(eval_session.date) as last_evaluation,
-			sum(eval_session.date = current_date()) as recorded_today
+			sum(eval_session.date = %s) as recorded_today
 		from `tabEvaluation Session` eval_session
 		where {' AND '.join(conditions)}
 		group by eval_session.instructor
 		order by session_count desc
 		""",
-		values,
+		[today(), *values],
 		as_dict=True,
 	)
 	return columns, data

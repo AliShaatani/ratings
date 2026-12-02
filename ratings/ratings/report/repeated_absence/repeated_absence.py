@@ -30,4 +30,6 @@ def execute(filters=None):
 		values,
 		as_dict=True,
 	)
+	for row in data:
+		row.category = _(row.category)
 	return columns, data

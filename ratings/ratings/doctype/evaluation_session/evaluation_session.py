@@ -9,10 +9,6 @@ from ratings.ratings.roster import SELECTABLE_STATUSES, get_categories, get_rost
 
 class EvaluationSession(Document):
 	def validate(self):
-		self.flags.ratings_existing_submitted = bool(
-			not self.is_new()
-			and frappe.db.get_value("Evaluation Session", self.name, "docstatus") == 1
-		)
 		if self.is_new() and not self.flags.get("ratings_tool_submission"):
 			frappe.throw(_("Create evaluations with the Evaluation Tool."), frappe.PermissionError)
 		self._validate_instructor_owner()
@@ -22,6 +18,7 @@ class EvaluationSession(Document):
 		if self.evaluation_type == "Individual" or self.attendance_mode == "Roster":
 			self._validate_attendees()
 		if self.evaluation_type == "Group":
+			scoring.require_present(self.present_count)
 			self._validate_group_scores()
 			self.final_percentage = self._percentage(self.group_scores)
 		else:
@@ -50,35 +47,31 @@ class EvaluationSession(Document):
 		if not self.evaluation_template:
 			frappe.throw(_("Select an Evaluation Template."))
 		template = frappe.get_doc("Evaluation Template", self.evaluation_template)
-		if not template.is_active and not self.flags.ratings_existing_submitted:
+		if not template.is_active:
 			frappe.throw(_("The selected Evaluation Template is inactive."))
-		if not self.flags.ratings_existing_submitted:
-			self.evaluation_type = template.evaluation_type
-			self.calculation_method = template.calculation_method
-			self.attendance_mode = template.attendance_mode if template.evaluation_type == "Group" else "Roster"
-			self.maximum_score = template.maximum_score if template.calculation_method == "Sum" else 100
-			if self.category not in get_categories():
-				frappe.throw(_("This category is not evaluated with Ratings."), frappe.PermissionError)
-			instructor_categories = set(
-				frappe.get_all(
-					"Instructor Category",
-					filters={"parent": self.instructor, "parenttype": "Instructor"},
-					pluck="category",
-				)
+		self.evaluation_type = template.evaluation_type
+		self.calculation_method = template.calculation_method
+		self.attendance_mode = template.attendance_mode if template.evaluation_type == "Group" else "Roster"
+		self.maximum_score = template.maximum_score if template.calculation_method == "Sum" else 100
+		if self.category not in get_categories():
+			frappe.throw(_("This category is not evaluated with Ratings."), frappe.PermissionError)
+		instructor_categories = set(
+			frappe.get_all(
+				"Instructor Category",
+				filters={"parent": self.instructor, "parenttype": "Instructor"},
+				pluck="category",
 			)
-			template_categories = set(scoring.get_template_categories(template.name))
-			if self.category not in template_categories or (
-				not self._is_manager() and self.category not in instructor_categories
-			):
-				frappe.throw(_("The instructor and template must both be eligible for the selected category."))
-		elif self.evaluation_type not in ("Individual", "Group") or self.calculation_method not in ("Sum", "Average"):
-			frappe.throw(_("The session is missing its evaluation configuration snapshot."))
+		)
+		template_categories = set(scoring.get_template_categories(template.name))
+		if self.category not in template_categories or (
+			not self._is_manager() and self.category not in instructor_categories
+		):
+			frappe.throw(_("The instructor and template must both be eligible for the selected category."))
 		items = scoring.get_template_items(template.name)
 		self._template_items = {item.name: item for item in items}
-		if not self._template_items and not self.flags.ratings_existing_submitted:
+		if not self._template_items:
 			frappe.throw(_("The selected template has no evaluation items."))
-		if not self.flags.ratings_existing_submitted or not self.item_count:
-			self.item_count = len(self._template_items)
+		self.item_count = len(self._template_items)
 
 	def _validate_alsiriyas(self):
 		alsiriya_names = [row.alsiriya for row in self.alsiriyas if row.alsiriya]
@@ -98,25 +91,18 @@ class EvaluationSession(Document):
 			frappe.throw(_("One or more selected Alsiriya do not exist."))
 		camp = frappe.db.get_value("Instructor", self.instructor, "camp") if self.instructor else None
 		manager = self._is_manager()
-		if not self.flags.ratings_existing_submitted:
-			self.camp = alsiriyas[0].camp if manager else camp
-		if not self.flags.ratings_existing_submitted and not manager and any(alsiriya.camp != camp for alsiriya in alsiriyas):
+		self.camp = alsiriyas[0].camp if manager else camp
+		if not manager and any(alsiriya.camp != camp for alsiriya in alsiriyas):
 			frappe.throw(_("You can only evaluate Alsiriya in your camp."))
-		if (
-			not self.flags.ratings_existing_submitted
-			and self.battalion
-			and any(alsiriya.battalion != self.battalion for alsiriya in alsiriyas)
-		):
+		if len({alsiriya.camp for alsiriya in alsiriyas}) > 1:
+			frappe.throw(_("All selected Alsiriya must be in the same camp."))
+		if self.battalion and any(alsiriya.battalion != self.battalion for alsiriya in alsiriyas):
 			frappe.throw(_("Every selected Alsiriya must belong to the selected Battalion."))
 		self._alsiriyas = {alsiriya.name: alsiriya for alsiriya in alsiriyas}
 		for row in self.alsiriyas:
 			alsiriya = self._alsiriyas[row.alsiriya]
-			if not self.flags.ratings_existing_submitted:
-				row.battalion = alsiriya.battalion
-				row.camp = alsiriya.camp
-			elif row.battalion and row.camp:
-				alsiriya.battalion = row.battalion
-				alsiriya.camp = row.camp
+			row.battalion = alsiriya.battalion
+			row.camp = alsiriya.camp
 		self._validate_no_duplicates(alsiriya_names)
 
 	def _validate_no_duplicates(self, alsiriya_names):
@@ -126,6 +112,7 @@ class EvaluationSession(Document):
 				filters={
 					"evaluation_template": self.evaluation_template,
 					"date": self.date,
+					"category": self.category,
 					"attendance_mode": "Count Only",
 					"docstatus": 1,
 					"name": ["!=", self.name or ""],
@@ -173,26 +160,13 @@ class EvaluationSession(Document):
 		self.present_count = self.total_strength - self.absent_count - self.excused_count
 
 	def _apply_forced_statuses(self):
-		"""Take excused statuses from the server: the roster, or the original logs on an amendment."""
-		if self.flags.ratings_existing_submitted:
-			forced = {
-				row.soldier: row.status
-				for row in frappe.get_all(
-					"Soldier Evaluation Log",
-					filters={"session": self.name},
-					fields=["soldier", "status"],
-				)
-				if is_excused(row.status)
-			}
-		else:
-			self._roster = {
-				soldier.name: soldier for soldier in get_roster(self._alsiriyas, self.category, self.date)
-			}
-			forced = {
-				name: soldier.forced_status
-				for name, soldier in self._roster.items()
-				if soldier.forced_status
-			}
+		"""Excused statuses come from the server's roster, never from the browser."""
+		self._roster = {
+			soldier.name: soldier for soldier in get_roster(self._alsiriyas, self.category, self.date)
+		}
+		forced = {
+			name: soldier.forced_status for name, soldier in self._roster.items() if soldier.forced_status
+		}
 		for attendee in self.attendees:
 			if attendee.soldier in forced:
 				attendee.status = forced[attendee.soldier]
@@ -203,34 +177,16 @@ class EvaluationSession(Document):
 		attendee_names = [row.soldier for row in self.attendees if row.soldier]
 		if len(attendee_names) != len(set(attendee_names)):
 			frappe.throw(_("A soldier can only appear once in the attendee list."))
-		if self.flags.ratings_existing_submitted:
-			if any(not row.alsiriya or not row.camp or not row.category for row in self.attendees):
-				frappe.throw(_("An attendee is missing its historical organizational snapshot."))
-			original_soldiers = set(
-				frappe.get_all(
-					"Soldier Evaluation Log",
-					filters={"session": self.name},
-					pluck="soldier",
-				)
-			)
-			if set(attendee_names) != original_soldiers:
-				frappe.throw(_("Amendments cannot add or remove soldiers from the original roster."))
-		else:
-			roster = self._roster
-			if set(attendee_names) != set(roster):
-				frappe.throw(_("The attendee list must contain every registered soldier in the selected Alsiriya and category."))
+		if set(attendee_names) != set(self._roster):
+			frappe.throw(_("The attendee list must contain every registered soldier in the selected Alsiriya and category."))
 
 		for attendee in self.attendees:
-			soldier = None
-			if not self.flags.ratings_existing_submitted:
-				soldier = roster.get(attendee.soldier)
-				if not soldier:
-					frappe.throw(_("Soldier {0} is not in the selected Alsiriya roster.").format(attendee.soldier))
-				attendee.soldier_name = soldier.soldier_name
-				attendee.alsiriya = soldier.alsiriya
-				attendee.battalion = soldier.battalion
-				attendee.camp = soldier.camp
-				attendee.category = soldier.category
+			soldier = self._roster[attendee.soldier]
+			attendee.soldier_name = soldier.soldier_name
+			attendee.alsiriya = soldier.alsiriya
+			attendee.battalion = soldier.battalion
+			attendee.camp = soldier.camp
+			attendee.category = soldier.category
 			if attendee.status != "Present":
 				attendee.item_scores = "[]"
 				attendee.total_score = 0
@@ -260,17 +216,13 @@ class EvaluationSession(Document):
 			self._template_items,
 			self.calculation_method,
 			self.maximum_score,
-			existing_submitted=self.flags.ratings_existing_submitted,
 		)
 
 	def _percentage(self, rows):
 		return scoring.percentage(rows, self.calculation_method, self.maximum_score)
 
 	def on_submit(self):
-		self._regenerate_logs()
-
-	def on_update_after_submit(self):
-		self._regenerate_logs()
+		self._create_logs()
 
 	def on_cancel(self):
 		self._delete_logs()
@@ -293,8 +245,7 @@ class EvaluationSession(Document):
 				flags={"ratings_generated": True},
 			)
 
-	def _regenerate_logs(self):
-		self._delete_logs()
+	def _create_logs(self):
 		group_scores = {row.evaluation_item: row for row in self.group_scores}
 
 		if self.evaluation_type == "Group":

@@ -2,10 +2,16 @@ import json
 
 import frappe
 from frappe import _
-from frappe.utils import getdate, today
+from frappe.utils import cint, today
 
 from ratings.ratings.roster import get_categories, get_roster
-from ratings.ratings.scoring import get_template_categories, get_template_items
+from ratings.ratings.scoring import (
+	get_template_categories,
+	get_template_items,
+	lock,
+	parse_payload,
+	validate_date,
+)
 
 
 def _is_manager():
@@ -15,6 +21,8 @@ def _is_manager():
 
 
 def _get_instructor():
+	if not _is_manager() and "Ratings Instructor" not in frappe.get_roles():
+		frappe.throw(_("Your user is not linked to an Instructor record."), frappe.PermissionError)
 	instructor = frappe.db.get_value(
 		"Instructor",
 		{"user": frappe.session.user},
@@ -67,12 +75,14 @@ def _validate_alsiriya_access(alsiriya_names, category, instructor, battalion=No
 		frappe.throw(_("One or more selected Alsiriya were not found."))
 	if not instructor.get("manager") and any(alsiriya.camp != instructor.camp for alsiriya in alsiriyas):
 		frappe.throw(_("You can only evaluate Alsiriya in your camp."), frappe.PermissionError)
+	if len({alsiriya.camp for alsiriya in alsiriyas}) > 1:
+		frappe.throw(_("All selected Alsiriya must be in the same camp."))
 	if battalion and any(alsiriya.battalion != battalion for alsiriya in alsiriyas):
 		frappe.throw(_("Every selected Alsiriya must belong to the selected Battalion."))
 	return alsiriyas
 
 
-def _already_recorded(template, date, alsiriya_names, soldier_names=None):
+def _already_recorded(template, date, alsiriya_names, category, soldier_names=None):
 	if soldier_names is not None:
 		logs = frappe.get_all(
 			"Soldier Evaluation Log",
@@ -81,9 +91,9 @@ def _already_recorded(template, date, alsiriya_names, soldier_names=None):
 				"date": date,
 				"soldier": ["in", soldier_names] if soldier_names else ["in", [""]],
 			},
-			fields=["soldier"],
+			fields=["soldier.soldier_name"],
 		)
-		return [row.soldier for row in logs]
+		return [row.soldier_name for row in logs]
 
 	recorded = set()
 	for session in frappe.get_all(
@@ -91,6 +101,7 @@ def _already_recorded(template, date, alsiriya_names, soldier_names=None):
 		filters={
 			"evaluation_template": template,
 			"date": date,
+			"category": category,
 			"docstatus": 1,
 			"attendance_mode": "Count Only",
 		},
@@ -102,7 +113,12 @@ def _already_recorded(template, date, alsiriya_names, soldier_names=None):
 			pluck="alsiriya",
 		):
 			recorded.add(row)
-	return sorted(recorded)
+	return frappe.get_all(
+		"Alsiriya",
+		filters={"name": ["in", list(recorded) or [""]]},
+		pluck="alsiriya_name",
+		order_by="alsiriya_name",
+	)
 
 
 @frappe.whitelist()
@@ -128,7 +144,7 @@ def get_home_data():
 	alsiriyas = frappe.get_all(
 		"Alsiriya",
 		filters={} if is_manager else {"camp": instructor.camp},
-		fields=["name", "alsiriya_name", "battalion", "camp"],
+		fields=["name", "alsiriya_name", "battalion", "battalion.battalion_name", "camp"],
 		order_by="alsiriya_name",
 	)
 	alsiriya_names = [alsiriya.name for alsiriya in alsiriyas]
@@ -173,8 +189,8 @@ def get_home_data():
 def get_entry_data(template_name, category, alsiriya_names, date=None, battalion=None):
 	instructor = _get_instructor()
 	if isinstance(alsiriya_names, str):
-		alsiriya_names = json.loads(alsiriya_names)
-	date = getdate(date or today())
+		alsiriya_names = parse_payload(alsiriya_names, list, _("Invalid evaluation data."))
+	date = validate_date(date)
 	template = _ensure_template_access(template_name, category, instructor)
 	alsiriyas = _validate_alsiriya_access(alsiriya_names, category, instructor, battalion)
 	if template.evaluation_type == "Individual" and len(alsiriyas) != 1:
@@ -189,11 +205,12 @@ def get_entry_data(template_name, category, alsiriya_names, date=None, battalion
 			template.name,
 			date,
 			[alsiriya.name for alsiriya in alsiriyas],
+			category,
 			[soldier.name for soldier in soldiers],
 		)
 	else:
 		duplicates = _already_recorded(
-			template.name, date, [alsiriya.name for alsiriya in alsiriyas]
+			template.name, date, [alsiriya.name for alsiriya in alsiriyas], category
 		)
 	return {
 		"template": {
@@ -216,10 +233,8 @@ def get_entry_data(template_name, category, alsiriya_names, date=None, battalion
 @frappe.whitelist()
 def save_evaluation(payload):
 	instructor = _get_instructor()
-	if isinstance(payload, str):
-		payload = json.loads(payload)
-	if not isinstance(payload, dict):
-		frappe.throw(_("Invalid evaluation data."))
+	payload = parse_payload(payload, dict, _("Invalid evaluation data."))
+	lock("Alsiriya", payload.get("alsiriyas") or [])
 	attendees = payload.get("attendees") or []
 	if not isinstance(attendees, list) or any(
 		not isinstance(attendee, dict) for attendee in attendees
@@ -236,7 +251,7 @@ def save_evaluation(payload):
 	if template.evaluation_type == "Individual" and len(alsiriyas) != 1:
 		frappe.throw(_("Individual evaluations require exactly one Alsiriya."))
 
-	date = getdate(payload.get("date") or today())
+	date = validate_date(payload.get("date"))
 	roster = get_roster([alsiriya.name for alsiriya in alsiriyas], payload["category"], date)
 	attendance_mode = template.attendance_mode if template.evaluation_type == "Group" else "Roster"
 	if attendance_mode == "Count Only":
@@ -245,16 +260,28 @@ def save_evaluation(payload):
 		if total_strength is None or absent_count is None:
 			frappe.throw(_("Enter Total Strength and Absent Count for Count Only evaluations."))
 		excused_count = payload.get("excused_count") or 0
+		if roster and cint(total_strength) > len(roster):
+			frappe.msgprint(
+				_("Total Strength is higher than the registered strength ({0}).").format(len(roster)),
+				indicator="orange",
+				alert=True,
+			)
 	else:
 		total_strength = len(roster)
 		absent_count = 0
 		excused_count = 0
 
 	duplicates = (
-		_already_recorded(template.name, date, [alsiriya.name for alsiriya in alsiriyas])
+		_already_recorded(
+			template.name, date, [alsiriya.name for alsiriya in alsiriyas], payload["category"]
+		)
 		if attendance_mode == "Count Only"
 		else _already_recorded(
-			template.name, date, [alsiriya.name for alsiriya in alsiriyas], [s.name for s in roster]
+			template.name,
+			date,
+			[alsiriya.name for alsiriya in alsiriyas],
+			payload["category"],
+			[s.name for s in roster],
 		)
 	)
 	if duplicates:

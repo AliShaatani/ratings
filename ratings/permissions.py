@@ -1,5 +1,7 @@
 import frappe
 
+READ_TYPES = (None, "read", "select", "print", "report", "export", "email")
+
 
 def _is_manager(user=None):
 	user = user or frappe.session.user
@@ -85,15 +87,15 @@ def get_soldier_log_query(user=None):
 	user = user or frappe.session.user
 	if _is_manager(user):
 		return ""
-	instructor = frappe.db.get_value("Instructor", {"user": user}, "name")
+	instructor = frappe.db.get_value("Instructor", {"user": user}, ["name", "camp"], as_dict=True)
 	if not instructor:
 		return "1=0"
-	instructor_doc = frappe.get_doc("Instructor", instructor)
 	return (
 		"`tabSoldier Evaluation Log`.session in "
 		"(select es.name from `tabEvaluation Session` es where "
-		+ _session_scope("es", {"name": instructor, "camp": instructor_doc.camp})
-		+ ")"
+		+ _session_scope("es", instructor)
+		+ f") and (`tabSoldier Evaluation Log`.camp = {frappe.db.escape(instructor.camp)}"
+		f" or `tabSoldier Evaluation Log`.instructor = {frappe.db.escape(instructor.name)})"
 	)
 
 
@@ -113,62 +115,61 @@ def get_group_log_query(user=None):
 	)
 
 
-def has_session_permission(doc, user=None, permission_type=None):
+def has_scope_permission(doc, ptype=None, user=None):
+	"""A record outside the user's list cannot be opened by its link either."""
+	if _can_read_directory(user or frappe.session.user) or doc.is_new():
+		return True
+	condition = SCOPE_QUERIES[doc.doctype](user)
+	return not condition or bool(
+		frappe.db.sql(f"select 1 from `tab{doc.doctype}` where name = %s and ({condition})", doc.name)
+	)
+
+
+SCOPE_QUERIES = {
+	"Camp": get_camp_query,
+	"Battalion": get_battalion_query,
+	"Alsiriya": get_alsiriya_query,
+	"Soldier": get_soldier_query,
+	"Evaluation Template": get_template_query,
+}
+
+
+def has_session_permission(doc, ptype=None, user=None):
 	user = user or frappe.session.user
-	if permission_type not in (None, "read", "print", "report", "export"):
+	# Results are corrected by cancelling and recording again, never by editing.
+	# Frappe also asks for write while saving the cancellation.
+	if ptype == "cancel" or (ptype == "write" and doc.docstatus == 2):
+		return user == "Administrator" or "System Manager" in frappe.get_roles(user)
+	return ptype in READ_TYPES and _is_in_session_scope(doc.name, user)
+
+
+def has_soldier_log_permission(doc, ptype=None, user=None):
+	user = user or frappe.session.user
+	if ptype not in READ_TYPES or not _is_in_session_scope(doc.session, user):
 		return False
 	if _is_manager(user):
 		return True
-	instructor = frappe.db.get_value(
-		"Instructor", {"user": user}, ["name", "camp"], as_dict=True
+	instructor = frappe.db.get_value("Instructor", {"user": user}, ["name", "camp"], as_dict=True)
+	return doc.camp == instructor.camp or doc.instructor == instructor.name
+
+
+def has_group_log_permission(doc, ptype=None, user=None):
+	return ptype in READ_TYPES and _is_in_session_scope(doc.session, user or frappe.session.user)
+
+
+def _is_in_session_scope(session, user):
+	condition = get_session_query(user)
+	return not condition or bool(
+		frappe.db.sql(f"select 1 from `tabEvaluation Session` where name = %s and ({condition})", session)
 	)
-	if not instructor:
-		return False
-	categories = frappe.get_all(
-		"Instructor Category",
-		filters={"parent": instructor.name, "parenttype": "Instructor"},
-		pluck="category",
-	)
-	if doc.category not in categories:
-		return False
-	return any(
-		frappe.db.get_value("Session Alsiriya", row.name, "camp") == instructor.camp
-		for row in frappe.get_all(
-			"Session Alsiriya",
-			filters={"parent": doc.name, "parenttype": "Evaluation Session"},
-			fields=["name"],
-		)
-	)
-
-
-def has_soldier_log_permission(doc, user=None, permission_type=None):
-	user = user or frappe.session.user
-	if _is_manager(user):
-		return permission_type in (None, "read")
-	if permission_type not in (None, "read"):
-		return False
-	return _has_log_scope(doc.session, user)
-
-
-def has_group_log_permission(doc, user=None, permission_type=None):
-	user = user or frappe.session.user
-	if _is_manager(user):
-		return permission_type in (None, "read")
-	if permission_type not in (None, "read"):
-		return False
-	return _has_log_scope(doc.session, user)
 
 
 def _session_scope(alias, instructor):
 	return (
 		f"{alias}.category in (select category from `tabInstructor Category` "
 		f"where parent = {frappe.db.escape(instructor['name'])} and parenttype = 'Instructor') "
-		"and exists (select 1 from `tabSession Alsiriya` sc "
+		f"and ({alias}.instructor = {frappe.db.escape(instructor['name'])} or exists (select 1 from `tabSession Alsiriya` sc "
 		f"where sc.parent = {alias}.name and sc.parenttype = 'Evaluation Session' "
-		f"and sc.camp = {frappe.db.escape(instructor['camp'])})"
+		f"and sc.camp = {frappe.db.escape(instructor['camp'])}))"
 	)
 
-
-def _has_log_scope(session_name, user):
-	session = frappe.get_doc("Evaluation Session", session_name)
-	return has_session_permission(session, user)
