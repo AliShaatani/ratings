@@ -1,0 +1,16 @@
+{
+ "doctype": "Number Card",
+ "name": "Soldiers",
+ "label": "Soldiers",
+ "type": "Custom",
+ "method": "ratings.ratings.evaluation.soldiers_card",
+ "color": "Blue",
+ "is_public": 1,
+ "is_standard": 1,
+ "module": "Ratings",
+ "show_percentage_stats": 0,
+ "filters_json": "[]",
+ "dynamic_filters_json": "[]",
+ "modified": "2026-12-03 13:00:00.000000",
+ "document_type": "Instructor"
+}

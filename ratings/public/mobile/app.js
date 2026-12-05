@@ -43,12 +43,12 @@ async function api(method, args, retried) {
 		await load_session();
 		return api(method, args, true);
 	}
-	if (method !== LOGIN && (response.status === 401 || body.session_expired)) {
+	if (!LOGINS.includes(method) && (response.status === 401 || body.session_expired)) {
 		sign_out_locally();
 		throw new ApiError("انتهت الجلسة. سجّل الدخول مرة أخرى.");
 	}
 	// Without its session a request is only "not permitted".
-	if (method !== LOGIN && response.status === 403 && store.profile && !retried) {
+	if (!LOGINS.includes(method) && response.status === 403 && store.profile && !retried) {
 		await load_session();
 		if (!store.profile) {
 			sign_out_locally();
@@ -61,6 +61,45 @@ async function api(method, args, retried) {
 }
 
 const LOGIN = "ratings.ratings.mobile.login";
+const PASSKEY = "ratings.ratings.passkey.";
+// A wrong password or fingerprint is a 401 that must not read as an expired session.
+const LOGINS = [LOGIN, PASSKEY + "login"];
+
+// ---------- fingerprint / passkey (WebAuthn): the phone keeps the key, the server its public half
+const can_passkey = !!window.PublicKeyCredential && isSecureContext;
+const from64 = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)).buffer;
+const to64 = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+function credential_json(credential) {
+	const r = credential.response;
+	const response = { clientDataJSON: to64(r.clientDataJSON) };
+	if (r.attestationObject) Object.assign(response, { attestationObject: to64(r.attestationObject), transports: r.getTransports?.() || [] });
+	else Object.assign(response, { authenticatorData: to64(r.authenticatorData), signature: to64(r.signature), userHandle: r.userHandle && to64(r.userHandle) });
+	return { id: credential.id, rawId: to64(credential.rawId), type: credential.type, response, clientExtensionResults: credential.getClientExtensionResults() };
+}
+
+function passkey_error(error) {
+	// Cancelled, timed out, or no passkey for this site on the device.
+	if (error.name === "NotAllowedError") return "لم يكتمل التحقق بالبصمة.";
+	if (error.name === "InvalidStateError") return "هذه البصمة مضافة لحسابك من قبل.";
+	return error.message;
+}
+
+async function passkey_sign_in() {
+	const { token, options } = await api(PASSKEY + "login_options", { post: {} });
+	options.challenge = from64(options.challenge);
+	const credential = await navigator.credentials.get({ publicKey: options });
+	return api(PASSKEY + "login", { post: { token, credential: credential_json(credential) } });
+}
+
+async function passkey_add() {
+	const options = await api(PASSKEY + "registration_options", { post: {} });
+	options.challenge = from64(options.challenge);
+	options.user.id = from64(options.user.id);
+	for (const row of options.excludeCredentials || []) row.id = from64(row.id);
+	const credential = await navigator.credentials.create({ publicKey: options });
+	return api(PASSKEY + "register", { post: { credential: credential_json(credential) } });
+}
 
 function use_session(session) {
 	csrf = session.csrf_token || "";
@@ -169,21 +208,36 @@ const Login = {
 			form.busy = true;
 			form.error = "";
 			try {
-				use_session(await api(LOGIN, { post: { usr: ascii_digits(form.usr.trim()), pwd: clean_password(form.pwd) } }));
-				form.pwd = "";
-				go("/evaluate");
-				if (!store.profile.must_change_password) offer_install_once();
+				signed_in(await api(LOGIN, { post: { usr: ascii_digits(form.usr.trim()), pwd: clean_password(form.pwd) } }));
 			} catch (error) {
 				form.error = error.status === 401 ? "رقم المستخدم أو كلمة المرور غير صحيحة." : error.message;
 			} finally {
 				form.busy = false;
 			}
 		}
-		return { form, submit };
+		function signed_in(session) {
+			use_session(session);
+			form.pwd = "";
+			go("/evaluate");
+			if (!store.profile.must_change_password) offer_install_once();
+		}
+		async function fingerprint() {
+			if (form.busy) return;
+			form.busy = true;
+			form.error = "";
+			try {
+				signed_in(await passkey_sign_in());
+			} catch (error) {
+				form.error = passkey_error(error);
+			} finally {
+				form.busy = false;
+			}
+		}
+		return { form, submit, fingerprint, can_passkey };
 	},
 	template: `<div class="login">
 	<header class="hero"><img src="/assets/ratings/brand/brigade-emblem.svg" alt="شعار اللواء 444 قتال">
-		<small>رئاسة الأركان العامة للجيش الليبي</small><b>اللواء 444 قتال</b><span>منطقة طرابلس العسكرية</span></header>
+		<b>شعبة التوجيه المعنوي</b></header>
 	<form @submit.prevent="submit">
 		<p class="over">منظومة التقييمات</p>
 		<h1>تسجيل <em>الدخول</em></h1><span class="rule" aria-hidden="true"></span>
@@ -192,7 +246,7 @@ const Login = {
 		<PasswordField v-model="form.pwd" label="كلمة المرور" autocomplete="current-password"/>
 		<p v-if="form.error" class="note error" role="alert">{{ form.error }}</p>
 		<button class="btn" :disabled="form.busy">{{ form.busy ? "جارٍ الدخول…" : "تسجيل الدخول" }}</button>
-		<p class="official"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm2 0h6V7a3 3 0 0 0-6 0z"/></svg>للاستخدام الرسمي فقط</p>
+		<button v-if="can_passkey" type="button" class="btn tonal" :disabled="form.busy" @click="fingerprint">الدخول بالبصمة</button>
 	</form>
 	<p>اللواء 444 قتال · منطقة طرابلس العسكرية</p></div>`,
 };
@@ -489,7 +543,26 @@ const Profile = {
 	components: { PasswordForm },
 	setup() {
 		const form = reactive({ open: false });
-		return { store, form, sign_out, can_install, install };
+		const keys = reactive({ list: [], busy: false, error: "" });
+		async function keys_do(action) {
+			keys.busy = true;
+			keys.error = "";
+			try {
+				keys.list = await action();
+			} catch (error) {
+				keys.error = passkey_error(error);
+			} finally {
+				keys.busy = false;
+			}
+		}
+		const add_key = () => keys_do(async () => {
+			const list = await passkey_add();
+			toast("تمت إضافة البصمة. يمكنك الدخول بها من الآن.");
+			return list;
+		});
+		const remove_key = (name) => confirm("حذف هذه البصمة من حسابك؟") && keys_do(() => api(PASSKEY + "remove_passkey", { post: { name } }));
+		if (can_passkey) keys_do(() => api(PASSKEY + "get_passkeys"));
+		return { store, form, keys, add_key, remove_key, can_passkey, sign_out, can_install, install };
 	},
 	template: `<header class="bar"><h1>حسابي</h1></header>
 	<main class="page">
@@ -502,6 +575,14 @@ const Profile = {
 			<div v-if="store.profile.phone"><span class="muted">رقم الهاتف</span><b class="num" dir="ltr">{{ store.profile.phone }}</b></div>
 			<div v-if="store.profile.blood_group"><span class="muted">فصيلة الدم</span><b class="num" dir="ltr">{{ store.profile.blood_group }}</b></div>
 		</section>
+		<section v-if="can_passkey" class="card list">
+			<div><b>الدخول بالبصمة</b></div>
+			<div v-for="key in keys.list" :key="key.name"><span>{{ key.device_name }} <span class="muted num">{{ key.creation.slice(0, 10) }}</span></span>
+				<button class="btn text" style="width:auto;min-height:40px" :disabled="keys.busy" @click="remove_key(key.name)">حذف</button></div>
+			<p v-if="!keys.list.length" class="muted">لم تُضف بصمة بعد.</p>
+			<p v-if="keys.error" class="note error" role="alert">{{ keys.error }}</p>
+		</section>
+		<button v-if="can_passkey" class="btn tonal" :disabled="keys.busy" @click="add_key">إضافة بصمة لهذا الجهاز</button>
 		<button class="btn tonal" @click="form.open = true">تغيير كلمة المرور</button>
 		<button v-if="can_install" class="btn tonal" @click="install">تثبيت التطبيق</button>
 		<button class="btn danger" @click="sign_out">تسجيل الخروج</button>
@@ -547,7 +628,7 @@ const App = {
 	<div v-else-if="store.offline" class="center" style="min-height:100dvh"><h2>لا يوجد اتصال</h2><p class="muted">تحقق من الشبكة ثم أعد المحاولة.</p><button class="btn" @click="begin">إعادة المحاولة</button></div>
 	<div v-else-if="store.stranger" class="center" style="min-height:100dvh"><h2>لا يمكن لهذا الحساب استخدام التطبيق</h2><button class="btn" @click="sign_out">تسجيل الخروج</button></div>
 	<Login v-else-if="!store.profile"/>
-	<div v-else-if="store.profile.must_change_password" class="login"><header class="hero"><img src="/assets/ratings/brand/brigade-emblem.svg" alt="شعار اللواء 444 قتال"><b>اللواء 444 قتال</b></header><PasswordForm @done="offer_install_once">
+	<div v-else-if="store.profile.must_change_password" class="login"><header class="hero"><img src="/assets/ratings/brand/brigade-emblem.svg" alt="شعار اللواء 444 قتال"><b>شعبة التوجيه المعنوي</b></header><PasswordForm @done="offer_install_once">
 		<p class="muted">اختر كلمة مرور خاصة بك قبل البدء.</p><button type="button" class="btn text" @click="sign_out">تسجيل الخروج</button></PasswordForm></div>
 	<template v-else>
 		<Evaluate v-if="route.view === 'evaluate'"/><Entry v-else-if="route.view === 'entry'"/><Records v-else-if="route.view === 'records'"/>

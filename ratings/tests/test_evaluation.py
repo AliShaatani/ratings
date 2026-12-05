@@ -459,12 +459,16 @@ class TestLock(RatingsTestCase):
 
 
 class TestHomeStats(RatingsTestCase):
-	def test_counts_are_scoped_to_the_camp(self):
+	def test_only_managers_see_stats(self):
+		before = evaluation.get_home_data()["stats"]
 		template = self.make_template()
 		frappe.set_user(self.user)
 		self.save(template, [{"soldier": s, "status": "Absent", "item_scores": []} for s in self.soldiers])
+		self.assertIsNone(evaluation.get_home_data()["stats"])
+		self.assertRaises(frappe.PermissionError, evaluation.soldiers_card)
+		frappe.set_user("Administrator")
 		stats = evaluation.get_home_data()["stats"]
-		self.assertEqual((stats["soldiers"], stats["instructors"], stats["evaluations"]), (2, 1, 1))
+		self.assertEqual(stats["evaluations"], before["evaluations"] + 1)
 		self.assertEqual(len(stats["daily"]), 30)
-		self.assertEqual(stats["daily"][-1], {"date": today(), "count": 1})
-		self.assertEqual(stats["daily_average"], round(1 / 30, 2))
+		self.assertEqual(stats["daily"][-1], {"date": today(), "count": before["daily"][-1]["count"] + 1})
+		self.assertEqual(evaluation.soldiers_card(), stats["soldiers"])

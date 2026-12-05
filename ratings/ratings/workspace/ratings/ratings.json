@@ -1,7 +1,12 @@
 {
  "app": "ratings",
- "charts": [],
- "content": "[{\"id\":\"ratings-links\",\"type\":\"card\",\"data\":{\"card_name\":\"Ratings Tools\",\"col\":4}}]",
+ "charts": [
+  {
+   "chart_name": "Evaluations per Day",
+   "label": "Evaluations per Day"
+  }
+ ],
+ "content": "[{\"id\": \"ratings-card-0\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Soldiers\", \"col\": 3}}, {\"id\": \"ratings-card-1\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Instructors\", \"col\": 3}}, {\"id\": \"ratings-card-2\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Submitted Evaluations\", \"col\": 3}}, {\"id\": \"ratings-card-3\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Average Evaluations per Day\", \"col\": 3}}, {\"id\": \"ratings-chart\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Evaluations per Day\", \"col\": 12}}, {\"id\": \"ratings-links\", \"type\": \"card\", \"data\": {\"card_name\": \"Ratings Tools\", \"col\": 4}}]",
  "doctype": "Workspace",
  "icon": "star",
  "is_hidden": 0,
@@ -94,5 +99,24 @@
    "type": "Page"
   }
  ],
- "modified": "2026-11-29 23:00:00.000000"
+ "modified": "2026-12-03 14:00:00.000000",
+ "number_cards": [
+  {
+   "label": "Soldiers",
+   "number_card_name": "Soldiers"
+  },
+  {
+   "label": "Instructors",
+   "number_card_name": "Instructors"
+  },
+  {
+   "label": "Submitted Evaluations",
+   "number_card_name": "Submitted Evaluations"
+  },
+  {
+   "label": "Average Evaluations per Day",
+   "number_card_name": "Average Evaluations per Day"
+  }
+ ],
+ "title": "الاحصائيات العامة"
 }

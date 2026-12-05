@@ -19,6 +19,10 @@ from ratings.ratings.scoring import parse_item_scores
 ACCOUNT_METHODS = {
 	"logout",
 	*(f"ratings.ratings.mobile.{name}" for name in ("login", "get_session", "change_password")),
+	*(
+		f"ratings.ratings.passkey.{name}"
+		for name in ("login_options", "login", "registration_options", "register", "get_passkeys", "remove_passkey")
+	),
 }
 EVALUATION_METHODS = {
 	*(f"ratings.ratings.mobile.{name}" for name in ("get_home", "get_records", "get_record")),

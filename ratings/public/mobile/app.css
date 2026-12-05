@@ -132,22 +132,28 @@ input.invalid { border-color: var(--error); outline-color: var(--error); }
 .toast { position: fixed; z-index: 30; inset-inline: 16px; bottom: calc(var(--nav) + var(--safe) + 16px); max-width: 528px; margin: 0 auto; padding: 14px 18px; border-radius: 8px; background: #161011; color: #fff; border-inline-start: 4px solid var(--gold); }
 .toast.error { border-color: var(--primary); }
 .center { display: grid; place-items: center; align-content: center; gap: 12px; text-align: center; padding: 48px 24px; }
-.login { min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); }
-.hero { position: relative; display: grid; place-items: center; gap: 4px; padding: calc(24px + env(safe-area-inset-top, 0px)) 24px 24px; background: #161011; color: #fff; text-align: center; overflow: hidden; border-bottom: 3px solid var(--primary); box-shadow: inset 0 -6px 0 #fff, inset 0 -7px 0 var(--gold); }
-.hero::before { content: ""; position: absolute; inset-inline: 0; top: calc(24px + env(safe-area-inset-top, 0px) + 56px); height: 44px; background: var(--primary); box-shadow: 0 -2px 0 var(--gold), 0 2px 0 var(--gold); }
-.hero::after { content: ""; position: absolute; inset-inline: 0; top: calc(24px + env(safe-area-inset-top, 0px) + 76px); height: 4px; background: #fff; }
-.hero img { position: relative; z-index: 1; width: 156px; filter: drop-shadow(0 12px 20px rgb(0 0 0 / .55)); }
-.hero small { margin-top: 12px; font: 700 13px/22px var(--display); color: var(--gold); }
-.hero b { font: 800 30px/1.45 var(--display); }
-.hero span { font-size: 14px; color: #cbc3ba; }
-.login form { margin: -4px 16px 0; padding: 22px 20px; display: flex; flex-direction: column; gap: 16px; background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--primary); border-radius: 12px; box-shadow: 0 20px 56px rgb(22 16 17 / .12); }
-.login h1 { font: 800 28px/1.45 var(--display); }
+/* Sizes follow the screen height so the login fits one screen on common phones (about 640px and up). */
+.login { isolation: isolate; --ring: var(--primary), var(--gold) 20%, var(--primary) 40%, #fff 55%, var(--primary) 70%, var(--gold) 85%, var(--primary); --logo: clamp(84px, 17dvh, 156px); --pad: clamp(12px, 3dvh, 24px); min-height: 100dvh; display: flex; flex-direction: column; background: linear-gradient(165deg, #4a0e11 0%, #161011 55%, #0a0708 100%); }
+.hero { position: relative; display: grid; place-items: center; gap: 4px; padding: calc(var(--pad) + env(safe-area-inset-top, 0px)) 24px var(--pad); color: #fff; text-align: center; overflow: hidden; }
+.hero::before { content: ""; position: absolute; inset-inline: 0; top: calc(var(--pad) + env(safe-area-inset-top, 0px) + var(--logo) * .36); height: calc(var(--logo) * .28); background: var(--primary); box-shadow: 0 -2px 0 var(--gold), 0 2px 0 var(--gold); }
+.hero::after { content: ""; position: absolute; inset-inline: 0; top: calc(var(--pad) + env(safe-area-inset-top, 0px) + var(--logo) * .487); height: 4px; background: #fff; }
+.hero img { position: relative; z-index: 1; width: var(--logo); filter: drop-shadow(0 12px 20px rgb(0 0 0 / .55)); }
+.hero b { font: 800 clamp(22px, 3.8dvh, 30px)/1.45 var(--display); }
+.login form { position: relative; margin: -4px 16px 0; padding: clamp(14px, 2.6dvh, 22px) 20px; display: flex; flex-direction: column; gap: clamp(8px, 1.8dvh, 16px); border: 2px solid transparent; border-radius: 12px; background: linear-gradient(var(--surface), var(--surface)) padding-box, conic-gradient(from var(--angle), var(--ring)) border-box; animation: orbit 6s linear infinite; }
+/* The glow: the same ring, blurred, behind the card. */
+.login form::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: conic-gradient(from var(--angle), var(--ring)); filter: blur(22px); opacity: .8; animation: orbit 6s linear infinite; }
+/* The chosen field: a bright arc runs round a faint track, like a loader. */
+.login input { border-width: 2px; }
+.login input:focus { outline: none; border-color: transparent; background: linear-gradient(var(--surface), var(--surface)) padding-box, conic-gradient(from var(--angle), transparent 0 55%, var(--gold) 75%, var(--primary) 92%, #fff 100%) border-box, linear-gradient(var(--line-strong), var(--line-strong)) border-box; box-shadow: 0 0 16px rgb(193 12 15 / .35); animation: orbit 1.4s linear infinite; }
+@property --angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes orbit { to { --angle: 1turn; } }
+/* Reduced motion (also Windows with animation effects off): slower, never frozen. */
+@media (prefers-reduced-motion: reduce) { .login form, .login form::before { animation-duration: 16s; } .login input:focus { animation-duration: 4s; } }
+.login h1 { font: 800 clamp(22px, 3.6dvh, 28px)/1.45 var(--display); }
 .login h1 em { font-style: normal; color: var(--primary-text); }
 .over { font: 700 14px/22px var(--display); color: var(--gold-text); }
 .rule { display: block; width: 96px; height: 4px; background: linear-gradient(90deg, var(--primary) 0 50%, var(--gold) 50% 100%); }
-.official { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; color: var(--muted); }
-.official svg { width: 14px; height: 14px; }
-.login > p { margin: auto 16px 0; padding: 20px 0 calc(16px + var(--safe)); text-align: center; font-size: 12px; color: var(--muted); }
+.login > p { margin: auto 16px 0; padding: clamp(8px, 2dvh, 20px) 0 calc(clamp(8px, 2dvh, 16px) + var(--safe)); text-align: center; font-size: 12px; color: #cbc3ba; }
 .login .sheet { margin: 16px; border-radius: 12px; }
 .avatar { width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: #161011; color: var(--gold); font: 800 36px/1 var(--display); border: 6px solid var(--primary); box-shadow: 0 0 0 2px #fff, inset 0 0 0 2px var(--gold); }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }

@@ -1,0 +1,82 @@
+{
+ "doctype": "DocType",
+ "name": "Instructor Passkey",
+ "module": "Ratings",
+ "custom": 0,
+ "autoname": "hash",
+ "description": "A fingerprint / passkey an instructor signs in with. Only the public key is kept: the fingerprint never leaves the phone.",
+ "track_changes": 0,
+ "field_order": [
+  "user",
+  "device_name",
+  "last_used",
+  "credential_id",
+  "public_key",
+  "sign_count"
+ ],
+ "fields": [
+  {
+   "fieldname": "user",
+   "label": "User",
+   "fieldtype": "Link",
+   "options": "User",
+   "reqd": 1,
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "device_name",
+   "label": "Device",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "last_used",
+   "label": "Last Used",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "credential_id",
+   "label": "Credential ID",
+   "fieldtype": "Data",
+   "length": 1024,
+   "reqd": 1,
+   "unique": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "public_key",
+   "label": "Public Key",
+   "fieldtype": "Long Text",
+   "reqd": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "sign_count",
+   "label": "Sign Count",
+   "fieldtype": "Int",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "Ratings Manager",
+   "read": 1,
+   "delete": 1,
+   "report": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "delete": 1,
+   "report": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "modified": "2026-12-05 12:00:00.000000"
+}

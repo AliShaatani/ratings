@@ -181,14 +181,14 @@ def get_home_data():
 		"templates": templates,
 		"alsiriyas": alsiriyas,
 		"recorded": recorded,
-		"stats": _home_stats(None if is_manager else instructor.camp),
+		"stats": _home_stats() if is_manager else None,
 		"setup_message": None,
 	}
 
 
-def _home_stats(camp, days=30):
-	scope = {"camp": camp} if camp else {}
-	sessions = {**scope, "docstatus": 1}
+# Site-wide figures: only Ratings Manager and System Manager see them.
+def _home_stats(days=30):
+	sessions = {"docstatus": 1}
 	start = add_days(today(), 1 - days)
 	per_day = dict(
 		frappe.get_all(
@@ -204,8 +204,8 @@ def _home_stats(camp, days=30):
 		for i in range(days)
 	]
 	return {
-		"soldiers": frappe.db.count("Soldier", scope),
-		"instructors": frappe.db.count("Instructor", scope),
+		"soldiers": frappe.db.count("Soldier"),
+		"instructors": frappe.db.count("Instructor"),
 		"evaluations": frappe.db.count("Evaluation Session", sessions),
 		"days": days,
 		"daily": daily,
@@ -362,3 +362,30 @@ def save_evaluation(payload):
 		"results": results,
 		"group_result": group_result,
 	}
+
+
+def _workspace_stat(key):
+	if not _is_manager():
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
+	return _home_stats()[key]
+
+
+# Number Card methods for the Ratings workspace; each card calls its own method.
+@frappe.whitelist()
+def soldiers_card(filters=None):
+	return _workspace_stat("soldiers")
+
+
+@frappe.whitelist()
+def instructors_card(filters=None):
+	return _workspace_stat("instructors")
+
+
+@frappe.whitelist()
+def evaluations_card(filters=None):
+	return _workspace_stat("evaluations")
+
+
+@frappe.whitelist()
+def daily_average_card(filters=None):
+	return {"value": _workspace_stat("daily_average"), "fieldtype": "Float"}
