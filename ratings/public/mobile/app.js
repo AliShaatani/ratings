@@ -180,6 +180,7 @@ const type_text = { Individual: "فردي", Group: "جماعي" };
 const go = (path) => (location.hash = path);
 
 const PATHS = {
+	filter: "M3 5h18l-7 8.2V19l-4 2v-7.8z",
 	evaluate: "M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z",
 	records: "M13 3a9 9 0 0 0-9 9H1l4 4 4-4H6a7 7 0 1 1 2 4.9l-1.4 1.5A9 9 0 1 0 13 3zm-1 5v5l4.3 2.5.7-1.2-3.5-2.1V8z",
 	profile: "M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4 0-9 2-9 5v2h18v-2c0-3-5-5-9-5z",
@@ -431,37 +432,72 @@ const Entry = {
 
 // ---------- records
 const Records = {
+	components: { Icon },
 	setup() {
 		const state = reactive({ rows: [], more: false, busy: false, loaded: false, error: "" });
-		async function load() {
-			if (state.busy) return;
+		const DEFAULT_DAYS = 7;
+		const filter = reactive({ open: false, days: DEFAULT_DAYS, template: "", alsiriya: "", templates: [], alsiriyas: [] });
+		const periods = [[1, "اليوم"], [7, "آخر 7 أيام"], [30, "آخر 30 يوماً"], [0, "الكل"]];
+		let asked = 0; // a reply to an older filter must not land in the list
+		async function load(fresh) {
+			if (state.busy && !fresh) return;
+			const ask = ++asked;
 			state.busy = true;
 			state.error = "";
+			if (fresh) Object.assign(state, { rows: [], more: false, loaded: false });
 			try {
-				const result = await api("ratings.ratings.mobile.get_records", { start: state.rows.length });
+				const { days, template, alsiriya } = filter;
+				const result = await api("ratings.ratings.mobile.get_records", { start: state.rows.length, days, template, alsiriya });
+				if (ask !== asked) return;
+				if (result.templates) Object.assign(filter, { templates: result.templates, alsiriyas: result.alsiriyas });
 				state.rows.push(...result.records);
 				state.more = result.more;
 				state.loaded = true;
 			} catch (error) {
-				state.error = error.message;
+				if (ask === asked) state.error = error.message;
 			} finally {
-				state.busy = false;
+				if (ask === asked) state.busy = false;
 			}
 		}
-		onMounted(load);
-		return { state, load, go, percent, date_text, type_text };
+		onMounted(() => load(true));
+		watch(() => [filter.days, filter.template, filter.alsiriya], () => load(true));
+		const filtered = computed(() => filter.days !== 0 || filter.template || filter.alsiriya);
+		// Changed from the defaults, for the badge on the filter button.
+		const changed = computed(() => [filter.days !== DEFAULT_DAYS, filter.template, filter.alsiriya].filter(Boolean).length);
+		const summary = computed(() => [
+			periods.find(([days]) => days === filter.days)[1],
+			filter.template || "كل التقييمات",
+			filter.alsiriyas.find((row) => row.name === filter.alsiriya)?.label || "كل السرايا",
+		].join(" · "));
+		const reset = () => Object.assign(filter, { days: DEFAULT_DAYS, template: "", alsiriya: "" });
+		return { state, filter, periods, filtered, changed, summary, reset, load, go, percent, date_text, type_text };
 	},
-	template: `<header class="bar"><h1>سجلاتي</h1></header>
+	template: `<header class="bar"><h1>سجلاتي</h1>
+		<button class="icon filter-toggle" :class="{ on: filter.open }" :aria-expanded="filter.open" aria-controls="record-filters" aria-label="الفلاتر" @click="filter.open = !filter.open">
+			<Icon name="filter"/><span v-if="changed" class="filter-toggle__badge num">{{ changed }}</span></button></header>
 	<main class="page">
+		<button v-if="!filter.open" class="filter-summary" @click="filter.open = true"><Icon name="filter"/><span>{{ summary }}</span></button>
+		<section v-else id="record-filters" class="filter-panel">
+			<div><p class="filter-panel__label">الفترة</p>
+				<div class="segmented" role="group" aria-label="الفترة">
+					<button v-for="[days, label] in periods" :key="days" :class="{ on: filter.days === days }" :aria-pressed="filter.days === days" @click="filter.days = days">{{ label }}</button></div></div>
+			<label class="field"><span>التقييم</span><select v-model="filter.template"><option value="">كل التقييمات</option>
+				<option v-for="name in filter.templates" :key="name" :value="name">{{ name }}</option></select></label>
+			<label class="field"><span>السرية</span><select v-model="filter.alsiriya"><option value="">كل السرايا</option>
+				<option v-for="row in filter.alsiriyas" :key="row.name" :value="row.name">{{ row.label }}</option></select></label>
+			<div class="filter-panel__actions">
+				<button class="btn tonal" :disabled="!changed" @click="reset">إعادة ضبط</button>
+				<button class="btn" @click="filter.open = false">تم</button></div>
+		</section>
 		<button v-for="row in state.rows" :key="row.name" class="card" @click="go('/record/' + encodeURIComponent(row.name))">
 			<div class="row"><div class="grow"><h3>{{ row.evaluation_template }}</h3>
 				<p class="muted">{{ date_text(row.date) }} · {{ row.category }} · {{ type_text[row.evaluation_type] }}</p>
 				<p class="muted">{{ row.alsiriyas.join("، ") }} · الحضور <span class="num">{{ row.present_count }}/{{ row.total_strength }}</span></p></div>
 				<span v-if="row.docstatus === 2" class="tag bad">ملغى</span><span v-else class="score num">{{ percent(row.final_percentage) }}</span></div></button>
 		<div v-if="state.busy" class="center"><div class="spin" role="status" aria-label="جارٍ التحميل"></div></div>
-		<div v-else-if="state.error" class="center"><p>{{ state.error }}</p><button class="btn tonal" @click="load">إعادة المحاولة</button></div>
-		<button v-else-if="state.more" class="btn tonal" @click="load">عرض المزيد</button>
-		<div v-else-if="state.loaded && !state.rows.length" class="center"><p>لم تسجّل أي تقييم بعد.</p></div>
+		<div v-else-if="state.error" class="center"><p>{{ state.error }}</p><button class="btn tonal" @click="load()">إعادة المحاولة</button></div>
+		<button v-else-if="state.more" class="btn tonal" @click="load()">عرض المزيد</button>
+		<div v-else-if="state.loaded && !state.rows.length" class="center"><p>{{ filtered ? "لا توجد تقييمات بهذه الفلاتر." : "لم تسجّل أي تقييم بعد." }}</p></div>
 	</main>`,
 };
 
@@ -566,7 +602,8 @@ const Profile = {
 	},
 	template: `<header class="bar"><h1>حسابي</h1></header>
 	<main class="page">
-		<div class="center" style="padding:8px"><div class="avatar"><img v-if="store.profile.photo" :src="store.profile.photo" alt=""><span v-else>{{ store.profile.instructor_name.slice(0, 1) }}</span></div>
+		<div class="center" style="padding:8px"><div class="avatar"><img class="avatar__emblem" src="/assets/ratings/brand/brigade-emblem.svg" alt="">
+			<div class="avatar__inner"><img v-if="store.profile.photo" :src="store.profile.photo" alt=""><span v-else>{{ store.profile.instructor_name.slice(0, 1) }}</span></div></div>
 			<h2>{{ store.profile.instructor_name }}</h2></div>
 		<section class="card list">
 			<div><span class="muted">الرقم العسكري</span><b class="num">{{ store.profile.name }}</b></div>

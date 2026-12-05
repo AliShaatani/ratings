@@ -385,6 +385,24 @@ class TestMobile(RatingsTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			mobile.get_record(name)
 
+	def test_record_filters(self):
+		template = self.make_template("Group", mode="Count Only")
+		frappe.set_user(self.user)
+		scores = self.scores(template, 10, 30)
+		today_name = self.save(template, total_strength=5, absent_count=0, group_scores=scores)["name"]
+		old_name = self.save(template, total_strength=5, absent_count=0, group_scores=scores, date=add_days(today(), -3))["name"]
+
+		def names(**filters):
+			return [row.name for row in mobile.get_records(**filters)["records"]]
+
+		self.assertEqual(names(days=1), [today_name])
+		self.assertEqual(names(days=7, template=template.name, alsiriya=self.alsiriya), [today_name, old_name])
+		self.assertEqual(names(template="another"), [])
+		self.assertEqual(names(alsiriya="another"), [])
+		choices = mobile.get_records()
+		self.assertEqual((choices["templates"], [row.name for row in choices["alsiriyas"]]), ([template.name], [self.alsiriya]))
+		self.assertNotIn("templates", mobile.get_records(start=20))
+
 	def request(self, path, **form):
 		frappe.local.request = frappe._dict(path=path)
 		self.addCleanup(setattr, frappe.local, "request", None)

@@ -155,11 +155,32 @@ input.invalid { border-color: var(--error); outline-color: var(--error); }
 .rule { display: block; width: 96px; height: 4px; background: linear-gradient(90deg, var(--primary) 0 50%, var(--gold) 50% 100%); }
 .login > p { margin: auto 16px 0; padding: clamp(8px, 2dvh, 20px) 0 calc(clamp(8px, 2dvh, 16px) + var(--safe)); text-align: center; font-size: 12px; color: #cbc3ba; }
 .login .sheet { margin: 16px; border-radius: 12px; }
-.avatar { width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: #161011; color: var(--gold); font: 800 36px/1 var(--display); border: 6px solid var(--primary); box-shadow: 0 0 0 2px #fff, inset 0 0 0 2px var(--gold); }
-.avatar img { width: 100%; height: 100%; object-fit: cover; }
+/* The brigade emblem, with the photo (or the first letter) in its inner circle. */
+.avatar { position: relative; width: 150px; filter: drop-shadow(0 8px 16px rgb(0 0 0 / .35)); }
+.avatar__emblem { display: block; width: 100%; }
+/* The emblem's inner circle: centre (500, 480), radius 326 in its 1000 x 1120 drawing. */
+.avatar__inner { position: absolute; left: 17.4%; top: 13.75%; width: 65.2%; height: 58.21%; border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: #161011; color: var(--gold); font: 800 44px/1 var(--display); }
+.avatar__inner img { width: 100%; height: 100%; object-fit: cover; }
 .list > div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .list > div:last-child { border: 0; }
 .list b { text-align: end; overflow-wrap: anywhere; }
 .spin { width: 36px; height: 36px; border: 4px solid var(--line); border-top-color: var(--primary); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } .nav i { transition: none; } }
+
+/* Records filters: a button in the bar opens one panel; every control spans the full width. */
+.filter-toggle { position: relative; margin-inline: 0 -12px; color: var(--text); }
+.filter-toggle.on { background: var(--container); color: var(--on-container); }
+.filter-toggle svg { width: 24px; height: 24px; fill: currentColor; }
+.filter-toggle__badge { position: absolute; top: 2px; inset-inline-end: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--primary); color: #fff; font: 700 11px/18px var(--display); text-align: center; box-shadow: 0 0 0 2px var(--bg); }
+.filter-summary { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 14px; border: 1px dashed var(--line-strong); border-radius: 10px; color: var(--muted); font-size: 14px; text-align: start; }
+.filter-summary svg { flex: none; width: 16px; height: 16px; fill: var(--gold-text); }
+.filter-summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filter-panel { display: grid; gap: 14px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--gold); border-radius: 12px; box-shadow: 0 12px 32px rgb(22 16 17 / .1); animation: panel-in .18s ease-out; }
+.filter-panel__label { margin-bottom: 4px; font-size: 15px; font-weight: 600; }
+.segmented { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
+.segmented button { min-height: 44px; padding: 4px; border-radius: 8px; font-size: 13px; line-height: 1.3; color: var(--muted); }
+.segmented button.on { background: var(--surface); color: var(--on-container); font-weight: 700; box-shadow: 0 1px 4px rgb(22 16 17 / .15), inset 0 -2px 0 var(--primary); }
+.filter-panel__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@keyframes panel-in { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .filter-panel { animation: none; } }

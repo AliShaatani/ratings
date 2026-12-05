@@ -5,7 +5,7 @@ from frappe import _
 from frappe.auth import get_login_attempt_tracker
 from frappe.core.doctype.user.user import test_password_strength
 from frappe.sessions import clear_sessions, get_csrf_token
-from frappe.utils import cint, today
+from frappe.utils import add_days, cint, today
 from frappe.utils.password import check_password, update_password
 from werkzeug.exceptions import abort
 from werkzeug.utils import redirect
@@ -124,11 +124,28 @@ def get_home():
 
 
 @frappe.whitelist()
-def get_records(start: int = 0):
-	"""The evaluations this instructor submitted, newest first."""
+def get_records(start: int = 0, days: int = 0, template: str | None = None, alsiriya: str | None = None):
+	"""The evaluations this instructor submitted, newest first. `days`: 1 is today, 0 is any date."""
+	instructor = _instructor().name
+	mine = {"instructor": instructor, "docstatus": ["in", [1, 2]]}
+	filters = dict(mine)
+	if cint(days) > 0:
+		filters["date"] = [">=", add_days(today(), 1 - cint(days))]
+	if template:
+		filters["evaluation_template"] = template
+	if alsiriya:
+		filters["name"] = [
+			"in",
+			frappe.get_all(
+				"Session Alsiriya",
+				filters={"alsiriya": alsiriya, "parenttype": "Evaluation Session"},
+				pluck="parent",
+			)
+			or [""],
+		]
 	sessions = frappe.get_all(
 		"Evaluation Session",
-		filters={"instructor": _instructor().name, "docstatus": ["in", [1, 2]]},
+		filters=filters,
 		fields=[
 			"name",
 			"evaluation_template",
@@ -155,7 +172,20 @@ def get_records(start: int = 0):
 	for session in sessions:
 		session.category = _(session.category)
 		session.alsiriyas = names.get(session.name, [])
-	return {"records": sessions[:PAGE_LENGTH], "more": len(sessions) > PAGE_LENGTH}
+	result = {"records": sessions[:PAGE_LENGTH], "more": len(sessions) > PAGE_LENGTH}
+	if not cint(start):
+		# Filter choices: only what this instructor has recorded.
+		result["templates"] = frappe.get_all(
+			"Evaluation Session", filters=mine, pluck="evaluation_template", distinct=True, order_by="evaluation_template"
+		)
+		result["alsiriyas"] = frappe.get_all(
+			"Session Alsiriya",
+			filters={"parenttype": "Evaluation Session", "parent": ["in", frappe.get_all("Evaluation Session", filters=mine, pluck="name") or [""]]},
+			fields=["alsiriya as name", "alsiriya.alsiriya_name as label"],
+			distinct=True,
+			order_by="label",
+		)
+	return result
 
 
 @frappe.whitelist()
