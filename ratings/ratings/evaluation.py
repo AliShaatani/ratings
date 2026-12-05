@@ -2,7 +2,7 @@ import json
 
 import frappe
 from frappe import _
-from frappe.utils import cint, today
+from frappe.utils import add_days, cint, getdate, today
 
 from ratings.ratings.roster import get_categories, get_roster
 from ratings.ratings.scoring import (
@@ -181,7 +181,35 @@ def get_home_data():
 		"templates": templates,
 		"alsiriyas": alsiriyas,
 		"recorded": recorded,
+		"stats": _home_stats(None if is_manager else instructor.camp),
 		"setup_message": None,
+	}
+
+
+def _home_stats(camp, days=30):
+	scope = {"camp": camp} if camp else {}
+	sessions = {**scope, "docstatus": 1}
+	start = add_days(today(), 1 - days)
+	per_day = dict(
+		frappe.get_all(
+			"Evaluation Session",
+			filters={**sessions, "date": [">=", start]},
+			fields=["date", {"COUNT": "*", "as": "count"}],
+			group_by="date",
+			as_list=True,
+		)
+	)
+	daily = [
+		{"date": str(add_days(start, i)), "count": per_day.get(getdate(add_days(start, i)), 0)}
+		for i in range(days)
+	]
+	return {
+		"soldiers": frappe.db.count("Soldier", scope),
+		"instructors": frappe.db.count("Instructor", scope),
+		"evaluations": frappe.db.count("Evaluation Session", sessions),
+		"days": days,
+		"daily": daily,
+		"daily_average": round(sum(row["count"] for row in daily) / days, 2),
 	}
 
 

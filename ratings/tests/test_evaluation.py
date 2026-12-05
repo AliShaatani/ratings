@@ -456,3 +456,15 @@ class TestLock(RatingsTestCase):
 				categories=[{"category": "Soldier"}],
 				items=[{"item_name": "A", "maximum_score": 1}],
 			)
+
+
+class TestHomeStats(RatingsTestCase):
+	def test_counts_are_scoped_to_the_camp(self):
+		template = self.make_template()
+		frappe.set_user(self.user)
+		self.save(template, [{"soldier": s, "status": "Absent", "item_scores": []} for s in self.soldiers])
+		stats = evaluation.get_home_data()["stats"]
+		self.assertEqual((stats["soldiers"], stats["instructors"], stats["evaluations"]), (2, 1, 1))
+		self.assertEqual(len(stats["daily"]), 30)
+		self.assertEqual(stats["daily"][-1], {"date": today(), "count": 1})
+		self.assertEqual(stats["daily_average"], round(1 / 30, 2))

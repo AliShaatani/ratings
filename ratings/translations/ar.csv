@@ -235,3 +235,8 @@
 "The password is too easy to guess.","كلمة المرور سهلة التخمين."
 "An instructor who evaluates anyone other than soldiers must be linked to a User.","يجب ربط المقيم الذي يقيّم غير الجنود بمستخدم."
 "Must Change Password","يجب تغيير كلمة المرور"
+"Soldiers","الجنود"
+"Instructors","المقيمون"
+"Submitted Evaluations","التقييمات الفعالة"
+"Average Evaluations per Day","متوسط التقييمات في اليوم"
+"Evaluations per Day (Last {0} Days)","التقييمات حسب الأيام (آخر {0} يوم)"

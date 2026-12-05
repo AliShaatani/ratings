@@ -1,3 +1,25 @@
+function statsHtml(stats) {
+	if (!stats) return "";
+	const tile = (label, value) => `
+		<div class="col-6 col-md-3">
+			<div class="ratings-card ratings-stat">
+				<div class="text-muted">${label}</div>
+				<div class="ratings-stat__value">${frappe.utils.escape_html(String(value))}</div>
+			</div>
+		</div>`;
+	return `
+		<div class="row">
+			${tile(__("Soldiers"), stats.soldiers)}
+			${tile(__("Instructors"), stats.instructors)}
+			${tile(__("Submitted Evaluations"), stats.evaluations)}
+			${tile(__("Average Evaluations per Day"), stats.daily_average)}
+		</div>
+		<div class="ratings-card">
+			<div class="ratings-card__title">${__("Evaluations per Day (Last {0} Days)", [stats.days])}</div>
+			<div class="ratings-stats__chart"></div>
+		</div>`;
+}
+
 frappe.pages["ratings"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({
 		parent: wrapper,
@@ -46,9 +68,22 @@ frappe.pages["ratings"].on_page_load = function (wrapper) {
 						? `<div class="alert alert-info">${frappe.utils.escape_html(message.setup_message)}</div>`
 						: `<p class="text-muted">${__("Choose a template and Alsiriya to record an evaluation for {0}.", [frappe.utils.escape_html(message.date)])}</p>`}
 				</div>
+				${statsHtml(message.stats)}
 				<div class="row">${alsiriyaContent}</div>
 			</div>
 		`);
+
+		if (message.stats) {
+			new frappe.Chart(page.main.find(".ratings-stats__chart")[0], {
+				type: "bar",
+				height: 220,
+				colors: ["#2490ef"],
+				data: {
+					labels: message.stats.daily.map((row) => frappe.datetime.str_to_user(row.date)),
+					datasets: [{ name: __("Evaluations"), values: message.stats.daily.map((row) => row.count) }],
+				},
+			});
+		}
 
 		page.main.find(".ratings-start").on("click", function () {
 			const alsiriya = this.dataset.alsiriya;
