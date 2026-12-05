@@ -6,7 +6,6 @@ from frappe.model.document import Document
 from frappe.utils.password import update_password
 
 from ratings.ratings.doctype.evaluation_category.evaluation_category import get_instructor_roles
-from ratings.ratings.roster import get_categories
 
 # Users made for instructors who have none. They sign in to the mobile app with their military number.
 APP_USER_DOMAIN = "@instructor.invalid"
@@ -29,10 +28,8 @@ class Instructor(Document):
 		self.must_change_password = before.must_change_password if before else 0
 		# The phone may be the password, so spaces and dashes must not matter.
 		self.phone = re.sub(r"[^\d+]", "", self.phone or "")
+		# Phone accounts sign in to the mobile app with the military number and the phone, for soldiers and prisoners.
 		if not self.user or is_app_user(self.user):
-			# Phone accounts are for the mobile app, which evaluates soldiers only.
-			if set(categories) - set(get_categories()):
-				frappe.throw(_("An instructor who evaluates anyone other than soldiers must be linked to a User."))
 			if len(self.phone) < 6:
 				frappe.throw(_("An instructor without a user needs a Phone Number, which is the first password."))
 			if self.user:

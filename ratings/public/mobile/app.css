@@ -133,7 +133,7 @@ input.invalid { border-color: var(--error); outline-color: var(--error); }
 .toast.error { border-color: var(--primary); }
 .center { display: grid; place-items: center; align-content: center; gap: 12px; text-align: center; padding: 48px 24px; }
 /* Sizes follow the screen height so the login fits one screen on common phones (about 640px and up). */
-.login { isolation: isolate; --ring: var(--primary), var(--gold) 20%, var(--primary) 40%, #fff 55%, var(--primary) 70%, var(--gold) 85%, var(--primary); --logo: clamp(84px, 17dvh, 156px); --pad: clamp(12px, 3dvh, 24px); min-height: 100dvh; display: flex; flex-direction: column; background: linear-gradient(165deg, #4a0e11 0%, #161011 55%, #0a0708 100%); }
+.login { overflow-x: clip; isolation: isolate; --ring: var(--primary), var(--gold) 20%, var(--primary) 40%, #fff 55%, var(--primary) 70%, var(--gold) 85%, var(--primary); --logo: clamp(84px, 17dvh, 156px); --pad: clamp(12px, 3dvh, 24px); min-height: 100dvh; display: flex; flex-direction: column; background: linear-gradient(165deg, #4a0e11 0%, #161011 55%, #0a0708 100%); }
 .hero { position: relative; display: grid; place-items: center; gap: 4px; padding: calc(var(--pad) + env(safe-area-inset-top, 0px)) 24px var(--pad); color: #fff; text-align: center; overflow: hidden; }
 .hero::before { content: ""; position: absolute; inset-inline: 0; top: calc(var(--pad) + env(safe-area-inset-top, 0px) + var(--logo) * .36); height: calc(var(--logo) * .28); background: var(--primary); box-shadow: 0 -2px 0 var(--gold), 0 2px 0 var(--gold); }
 .hero::after { content: ""; position: absolute; inset-inline: 0; top: calc(var(--pad) + env(safe-area-inset-top, 0px) + var(--logo) * .487); height: 4px; background: #fff; }
@@ -154,7 +154,8 @@ input.invalid { border-color: var(--error); outline-color: var(--error); }
 .over { font: 700 14px/22px var(--display); color: var(--gold-text); }
 .rule { display: block; width: 96px; height: 4px; background: linear-gradient(90deg, var(--primary) 0 50%, var(--gold) 50% 100%); }
 .login > p { margin: auto 16px 0; padding: clamp(8px, 2dvh, 20px) 0 calc(clamp(8px, 2dvh, 16px) + var(--safe)); text-align: center; font-size: 12px; color: #cbc3ba; }
-.login .sheet { margin: 16px; border-radius: 12px; }
+/* The password card: the shared .sheet is 100% wide, which with these margins ran off the screen. */
+.login .sheet { width: auto; max-height: none; margin: 16px; border-radius: 12px; }
 /* The brigade emblem, with the photo (or the first letter) in its inner circle. */
 .avatar { position: relative; width: 150px; filter: drop-shadow(0 8px 16px rgb(0 0 0 / .35)); }
 .avatar__emblem { display: block; width: 100%; }
@@ -184,3 +185,5 @@ input.invalid { border-color: var(--error); outline-color: var(--error); }
 .filter-panel__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 @keyframes panel-in { from { opacity: 0; transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .filter-panel { animation: none; } }
+.segmented--2 { grid-template-columns: 1fr 1fr; }
+.segmented--2 button { font-size: 15px; }

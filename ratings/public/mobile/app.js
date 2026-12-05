@@ -2,7 +2,7 @@ const { createApp, reactive, computed, ref, watch, onMounted, onUnmounted, nextT
 
 // ---------- server
 let csrf = "";
-const store = reactive({ ready: false, offline: false, profile: null, toast: null, install: false, home: null });
+const store = reactive({ ready: false, offline: false, profile: null, toast: null, install: false, home: null, jail: null });
 
 class ApiError extends Error {}
 
@@ -116,7 +116,7 @@ async function load_session() {
 
 function sign_out_locally() {
 	csrf = "";
-	store.profile = store.home = null;
+	store.profile = store.home = store.jail = null;
 	location.hash = "";
 }
 
@@ -253,26 +253,43 @@ const Login = {
 };
 
 // ---------- evaluate
-const draft = reactive({ template: "", category: "", alsiriyas: [], date: "", picked_date: false, entry: null });
+// kind: "Soldier" (by Alsiriya) or "Prisoner" (by camp and rooms, from the jail app).
+const draft = reactive({ kind: "", template: "", category: "", alsiriyas: [], camp: "", scope: "Full Jail", rooms: [], date: "", picked_date: false, entry: null });
 
 const Evaluate = {
 	setup() {
 		const state = reactive({ error: "", busy: false, search: "" });
+		const kinds = computed(() => store.profile?.kinds || []);
+		if (!kinds.value.includes(draft.kind)) draft.kind = kinds.value[0] || "Soldier";
+		const prisoners = computed(() => draft.kind === "Prisoner");
+		const home = computed(() => (prisoners.value ? store.jail : store.home));
 		async function load() {
 			state.error = "";
 			try {
-				store.home = await api("ratings.ratings.mobile.get_home");
+				if (prisoners.value) {
+					store.jail = await api("jail.evaluation.get_home");
+					if (!store.jail.camps.includes(draft.camp)) draft.camp = store.jail.camp || store.jail.camps[0] || "";
+				} else {
+					store.home = await api("ratings.ratings.mobile.get_home");
+				}
 				// An installed app stays open for days; only a date the instructor picked is kept.
-				if (!draft.picked_date) draft.date = store.home.date;
+				if (!draft.picked_date) draft.date = home.value.date;
 			} catch (error) {
 				state.error = error.message;
 			}
+		}
+		function switch_kind(kind) {
+			if (kind === draft.kind) return;
+			Object.assign(draft, { kind, template: "", category: "", alsiriyas: [], rooms: [] });
+			load();
 		}
 		onMounted(load);
 		const on_return = () => document.visibilityState === "visible" && load();
 		document.addEventListener("visibilitychange", on_return);
 		onUnmounted(() => document.removeEventListener("visibilitychange", on_return));
-		const template = computed(() => store.home?.templates.find((row) => row.name === draft.template));
+		const template = computed(() => home.value?.templates.find((row) => row.name === draft.template));
+		const rooms = computed(() => (store.jail?.rooms || []).filter((row) => row.camp === draft.camp));
+		const toggle_room = (name) => (draft.rooms = draft.rooms.includes(name) ? draft.rooms.filter((row) => row !== name) : [...draft.rooms, name]);
 		const shown = computed(() =>
 			(store.home?.alsiriyas || []).filter(
 				(row) => draft.alsiriyas.includes(row.name) || `${row.alsiriya_name} ${row.battalion_name || ""}`.includes(state.search.trim())
@@ -289,13 +306,21 @@ const Evaluate = {
 			else if (template.value?.evaluation_type === "Individual") draft.alsiriyas = [name];
 			else draft.alsiriyas = [...draft.alsiriyas, name];
 		}
-		const ready = computed(() => template.value && draft.category && draft.alsiriyas.length && draft.date);
+		const unit_ready = computed(() =>
+			prisoners.value ? draft.camp && (draft.scope === "Full Jail" || draft.rooms.length) : draft.alsiriyas.length
+		);
+		const ready = computed(() => template.value && draft.category && draft.date && unit_ready.value);
 		async function start() {
 			if (state.busy) return;
 			state.busy = true;
 			try {
-				const loaded = { template_name: draft.template, category: draft.category, alsiriya_names: [...draft.alsiriyas], date: draft.date };
-				draft.entry = { loaded, data: await api("ratings.ratings.evaluation.get_entry_data", loaded) };
+				if (prisoners.value) {
+					const loaded = { template: draft.template, category: draft.category, camp: draft.camp, date: draft.date, scope: draft.scope, rooms: draft.scope === "Full Jail" ? [] : [...draft.rooms] };
+					draft.entry = { kind: "Prisoner", loaded, data: await api("jail.evaluation.get_entry_data", loaded) };
+				} else {
+					const loaded = { template_name: draft.template, category: draft.category, alsiriya_names: [...draft.alsiriyas], date: draft.date };
+					draft.entry = { kind: "Soldier", loaded, data: await api("ratings.ratings.evaluation.get_entry_data", loaded) };
+				}
 				go("/entry");
 			} catch (error) {
 				toast(error.message, true);
@@ -303,22 +328,35 @@ const Evaluate = {
 				state.busy = false;
 			}
 		}
-		return { store, state, draft, template, shown, pick, toggle, ready, start, load, type_text };
+		return { store, state, draft, kinds, prisoners, home, switch_kind, template, shown, rooms, toggle_room, pick, toggle, ready, start, load, type_text };
 	},
 	template: `<header class="bar"><h1>تقييم جديد</h1></header>
 	<main class="page">
+		<div v-if="kinds.length > 1" class="segmented segmented--2" role="group" aria-label="من تقيّم">
+			<button :class="{ on: !prisoners }" :aria-pressed="!prisoners" @click="switch_kind('Soldier')">الجنود</button>
+			<button :class="{ on: prisoners }" :aria-pressed="prisoners" @click="switch_kind('Prisoner')">السجناء</button></div>
 		<div v-if="state.error" class="center"><p>{{ state.error }}</p><button class="btn tonal" @click="load">إعادة المحاولة</button></div>
-		<div v-else-if="!store.home" class="center"><div class="spin" role="status" aria-label="جارٍ التحميل"></div></div>
-		<div v-else-if="!store.home.templates.length" class="center"><p>لا توجد نماذج تقييم متاحة لك حاليًا.</p></div>
+		<div v-else-if="!home" class="center"><div class="spin" role="status" aria-label="جارٍ التحميل"></div></div>
+		<div v-else-if="!home.templates.length" class="center"><p>لا توجد نماذج تقييم متاحة لك حاليًا.</p></div>
 		<template v-else>
 			<label class="field"><span>نموذج التقييم</span>
 				<select :value="draft.template" @change="pick($event.target.value)"><option value="" disabled>اختر النموذج</option>
-					<option v-for="row in store.home.templates" :key="row.name" :value="row.name">{{ row.evaluation_name }} · {{ type_text[row.evaluation_type] }}</option></select></label>
+					<option v-for="row in home.templates" :key="row.name" :value="row.name">{{ row.evaluation_name }} · {{ type_text[row.evaluation_type] }}</option></select></label>
 			<template v-if="template">
 				<div><p class="muted">الفئة</p><div class="chips" role="group" aria-label="الفئة">
-					<button v-for="name in template.categories" :key="name" class="chip" :class="{ on: draft.category === name }" :aria-pressed="draft.category === name" @click="draft.category = name">{{ store.home.labels[name] || name }}</button></div></div>
-				<label class="field"><span>التاريخ</span><input type="date" v-model="draft.date" @change="draft.picked_date = true" :max="store.home.date"></label>
-				<div><p class="muted">السرية <span v-if="template.evaluation_type === 'Individual'">(واحدة فقط)</span></p>
+					<button v-for="name in template.categories" :key="name" class="chip" :class="{ on: draft.category === name }" :aria-pressed="draft.category === name" @click="draft.category = name">{{ (home.labels || {})[name] || name }}</button></div></div>
+				<label class="field"><span>التاريخ</span><input type="date" v-model="draft.date" @change="draft.picked_date = true" :max="home.date"></label>
+				<template v-if="prisoners">
+					<label v-if="home.camps.length > 1" class="field"><span>المعسكر</span><select v-model="draft.camp" @change="draft.rooms = []">
+						<option v-for="name in home.camps" :key="name" :value="name">{{ name }}</option></select></label>
+					<div><p class="muted">النطاق</p><div class="segmented segmented--2" role="group" aria-label="النطاق">
+						<button :class="{ on: draft.scope === 'Full Jail' }" :aria-pressed="draft.scope === 'Full Jail'" @click="draft.scope = 'Full Jail'">كامل السجن</button>
+						<button :class="{ on: draft.scope === 'Selected Rooms' }" :aria-pressed="draft.scope === 'Selected Rooms'" @click="draft.scope = 'Selected Rooms'">غرف محددة</button></div></div>
+					<div v-if="draft.scope === 'Selected Rooms'"><p class="muted">الغرف</p><div class="chips" role="group" aria-label="الغرف">
+						<button v-for="row in rooms" :key="row.name" class="chip" :class="{ on: draft.rooms.includes(row.name) }" :aria-pressed="draft.rooms.includes(row.name)" @click="toggle_room(row.name)">{{ row.room_name }}</button></div>
+						<p v-if="!rooms.length" class="note">لا توجد غرف في هذا المعسكر.</p></div>
+				</template>
+				<div v-else><p class="muted">السرية <span v-if="template.evaluation_type === 'Individual'">(واحدة فقط)</span></p>
 					<input v-if="store.home.alsiriyas.length > 8" v-model="state.search" type="search" placeholder="البحث عن سرية" aria-label="البحث عن سرية" style="margin-bottom:8px">
 					<div class="chips" role="group" aria-label="السرية">
 						<button v-for="row in shown" :key="row.name" class="chip" :class="{ on: draft.alsiriyas.includes(row.name) }" :aria-pressed="draft.alsiriyas.includes(row.name)" @click="toggle(row.name)">{{ row.alsiriya_name }}<small>{{ row.battalion_name }}</small></button></div>
@@ -332,16 +370,21 @@ const Evaluate = {
 const Entry = {
 	components: { Icon },
 	setup() {
-		const { data, loaded } = draft.entry;
-		const { template, soldiers } = data;
+		const { data, loaded, kind } = draft.entry;
+		const prisoner = kind === "Prisoner";
+		const { template } = data;
+		// Soldiers and prisoners share this screen: each person has a name, a label and a line under it.
+		const soldiers = (prisoner ? data.prisoners : data.soldiers).map((row) =>
+			prisoner ? { ...row, label: row.prisoner_name, sub: row.room_name || "" } : { ...row, label: row.soldier_name, sub: row.name }
+		);
 		const group = template.evaluation_type === "Group";
-		const count_only = group && template.attendance_mode === "Count Only";
+		const count_only = prisoner ? !!template.count_only : group && template.attendance_mode === "Count Only";
 		const maximum = (item) => (template.calculation_method === "Sum" ? item.maximum_score : 100);
 		const blank = () => Object.fromEntries(template.items.map((item) => [item.name, ""]));
 		const form = reactive({
 			group: blank(),
 			people: soldiers.map((row) => ({ ...row, status: row.forced_status || "Present", scores: blank() })),
-			strength: data.total_strength,
+			strength: prisoner ? soldiers.length + data.already_recorded.length : data.total_strength,
 			absent: 0,
 			excused: data.excused_count,
 			search: "",
@@ -356,9 +399,10 @@ const Entry = {
 		const done = computed(() => form.people.filter((person) => !person_bad(person)).length);
 		const shown = computed(() => {
 			const text = ascii_digits(form.search.trim());
-			return form.people.filter((person) => `${person.soldier_name} ${person.name}`.includes(text));
+			return form.people.filter((person) => `${person.label} ${person.name} ${person.sub}`.includes(text));
 		});
-		const blocked = data.already_recorded.length || (!count_only && !soldiers.length);
+		// Prisoners already scored today are left out of the list; the rest can still be saved.
+		const blocked = (!prisoner && data.already_recorded.length) || (!count_only && !soldiers.length);
 		const scores = (values) => template.items.map((item) => ({ evaluation_item: item.name, score: number_of(values[item.name]) }));
 		async function save() {
 			if (form.busy || blocked) return;
@@ -372,19 +416,20 @@ const Entry = {
 				return;
 			}
 			form.busy = true;
+			const person_key = prisoner ? "prisoner" : "soldier";
 			const payload = {
 				evaluation_template: template.name,
 				category: loaded.category,
 				date: loaded.date,
-				alsiriyas: loaded.alsiriya_names,
+				...(prisoner ? { camp: loaded.camp, scope: loaded.scope, rooms: loaded.rooms } : { alsiriyas: loaded.alsiriya_names }),
 				group_scores: group ? scores(form.group) : [],
 				attendees: count_only
 					? []
-					: form.people.map((person) => ({ soldier: person.name, status: person.status, item_scores: group || person.status !== "Present" ? [] : scores(person.scores) })),
+					: form.people.map((person) => ({ [person_key]: person.name, status: person.status, item_scores: group || person.status !== "Present" ? [] : scores(person.scores) })),
 			};
-			if (count_only) Object.assign(payload, { total_strength: number_of(form.strength), absent_count: number_of(form.absent), excused_count: number_of(form.excused) });
+			if (count_only) Object.assign(payload, { total_strength: number_of(form.strength), absent_count: number_of(form.absent), ...(prisoner ? {} : { excused_count: number_of(form.excused) }) });
 			try {
-				const result = await api("ratings.ratings.evaluation.save_evaluation", { post: { payload } });
+				const result = await api(prisoner ? "jail.evaluation.save_evaluation" : "ratings.ratings.evaluation.save_evaluation", { post: { payload } });
 				draft.entry = null;
 				draft.alsiriyas = [];
 				draft.picked_date = false;
@@ -397,27 +442,27 @@ const Entry = {
 			}
 		}
 		const leave = () => history.back();
-		return { data, loaded, template, group, count_only, maximum, form, bad, person_bad, done, shown, blocked, save, leave, status_text, date_text, labels: store.home?.labels || {} };
+		return { data, loaded, prisoner, template, group, count_only, maximum, form, bad, person_bad, done, shown, blocked, save, leave, status_text, date_text, labels: store.home?.labels || {} };
 	},
 	template: `<header class="bar"><button class="icon" aria-label="رجوع" @click="leave"><Icon name="back"/></button><h1>{{ template.evaluation_name }}</h1></header>
 	<main class="page actions">
 		<p class="muted">{{ labels[loaded.category] || loaded.category }} · {{ date_text(loaded.date) }}</p>
 		<p v-if="data.already_recorded.length" class="note">تم تسجيل التقييم مسبقًا لـ: {{ data.already_recorded.join("، ") }}</p>
-		<p v-else-if="blocked" class="note">لا يوجد أفراد من هذه الفئة في السرية المحددة.</p>
+		<p v-if="blocked && !data.already_recorded.length" class="note">{{ prisoner ? "لا يوجد سجناء من هذه الفئة لتقييمهم." : "لا يوجد أفراد من هذه الفئة في السرية المحددة." }}</p>
 		<template v-if="!blocked">
 			<section v-if="count_only" class="card"><h3>القوة</h3><div class="grid">
 				<label class="field"><span>إجمالي القوة</span><input v-model="form.strength" inputmode="numeric"></label>
 				<label class="field"><span>عدد الغائبين</span><input v-model="form.absent" inputmode="numeric"></label>
-				<label class="field"><span>في السجن</span><input v-model="form.excused" inputmode="numeric"></label></div></section>
+				<label v-if="!prisoner" class="field"><span>في السجن</span><input v-model="form.excused" inputmode="numeric"></label></div></section>
 			<section v-if="group" class="card"><h3>درجات المجموعة</h3><div class="grid">
 				<label v-for="item in template.items" :key="item.name" class="field"><span>{{ item.item_name }} <span class="num">({{ maximum(item) }})</span></span>
 					<input v-model="form.group[item.name]" inputmode="decimal" :class="{ invalid: (form.checked || form.group[item.name] !== '') && bad(form.group[item.name], item) }"></label></div></section>
 			<template v-if="!count_only">
 				<input v-if="form.people.length > 8" v-model="form.search" type="search" placeholder="البحث بالاسم أو الرقم العسكري" aria-label="البحث عن فرد">
 				<section v-for="person in shown" :key="person.name" class="card">
-					<div class="row"><div class="grow"><h3>{{ person.soldier_name }}</h3><span class="muted num">{{ person.name }}</span></div>
+					<div class="row"><div class="grow"><h3>{{ person.label }}</h3><span class="muted num">{{ person.sub }}</span></div>
 						<span v-if="person.forced_status" class="tag warn">{{ status_text[person.forced_status] || person.forced_status }}</span>
-						<div v-else class="seg" role="group" :aria-label="'حضور ' + person.soldier_name">
+						<div v-else class="seg" role="group" :aria-label="'حضور ' + person.label">
 							<button :class="{ on: person.status === 'Present' }" :aria-pressed="person.status === 'Present'" @click="person.status = 'Present'">حاضر</button>
 							<button class="no" :class="{ on: person.status === 'Absent' }" :aria-pressed="person.status === 'Absent'" @click="person.status = 'Absent'">غائب</button></div></div>
 					<div v-if="!group && person.status === 'Present'" class="grid">
@@ -483,7 +528,7 @@ const Records = {
 					<button v-for="[days, label] in periods" :key="days" :class="{ on: filter.days === days }" :aria-pressed="filter.days === days" @click="filter.days = days">{{ label }}</button></div></div>
 			<label class="field"><span>التقييم</span><select v-model="filter.template"><option value="">كل التقييمات</option>
 				<option v-for="name in filter.templates" :key="name" :value="name">{{ name }}</option></select></label>
-			<label class="field"><span>السرية</span><select v-model="filter.alsiriya"><option value="">كل السرايا</option>
+			<label v-if="filter.alsiriyas.length" class="field"><span>السرية</span><select v-model="filter.alsiriya"><option value="">كل السرايا</option>
 				<option v-for="row in filter.alsiriyas" :key="row.name" :value="row.name">{{ row.label }}</option></select></label>
 			<div class="filter-panel__actions">
 				<button class="btn tonal" :disabled="!changed" @click="reset">إعادة ضبط</button>
@@ -492,7 +537,7 @@ const Records = {
 		<button v-for="row in state.rows" :key="row.name" class="card" @click="go('/record/' + encodeURIComponent(row.name))">
 			<div class="row"><div class="grow"><h3>{{ row.evaluation_template }}</h3>
 				<p class="muted">{{ date_text(row.date) }} · {{ row.category }} · {{ type_text[row.evaluation_type] }}</p>
-				<p class="muted">{{ row.alsiriyas.join("، ") }} · الحضور <span class="num">{{ row.present_count }}/{{ row.total_strength }}</span></p></div>
+				<p class="muted">{{ row.units.join("، ") }} · الحضور <span class="num">{{ row.present_count }}/{{ row.total_strength }}</span></p></div>
 				<span v-if="row.docstatus === 2" class="tag bad">ملغى</span><span v-else class="score num">{{ percent(row.final_percentage) }}</span></div></button>
 		<div v-if="state.busy" class="center"><div class="spin" role="status" aria-label="جارٍ التحميل"></div></div>
 		<div v-else-if="state.error" class="center"><p>{{ state.error }}</p><button class="btn tonal" @click="load()">إعادة المحاولة</button></div>
@@ -526,15 +571,15 @@ const Record = {
 				<div><span class="muted">التاريخ</span><b>{{ date_text(state.record.date) }}</b></div>
 				<div><span class="muted">النوع</span><b>{{ type_text[state.record.evaluation_type] }}</b></div>
 				<div><span class="muted">الفئة</span><b>{{ state.record.category }}</b></div>
-				<div><span class="muted">السرية</span><b>{{ state.record.alsiriyas.join("، ") }}</b></div>
+				<div><span class="muted">{{ state.record.unit_label }}</span><b>{{ state.record.units.join("، ") }}</b></div>
 				<div><span class="muted">الحضور</span><b class="num">{{ state.record.present_count }}/{{ state.record.total_strength }}</b></div>
 				<div v-if="state.record.absent_count"><span class="muted">الغياب</span><b class="num">{{ state.record.absent_count }}</b></div>
 				<div v-if="state.record.excused_count"><span class="muted">في السجن</span><b class="num">{{ state.record.excused_count }}</b></div>
 			</section>
 			<section v-if="state.record.group_scores.length" class="card list"><h3>درجات المجموعة</h3>
 				<div v-for="row in state.record.group_scores"><span>{{ row.item_name }}</span><b class="num">{{ row.score }}/{{ row.maximum_score }}</b></div></section>
-			<section v-for="row in state.record.attendees" :key="row.soldier" class="card">
-				<div class="row"><div class="grow"><h3>{{ row.soldier_name }}</h3><span class="muted num">{{ row.soldier }}</span></div>
+			<section v-for="row in state.record.attendees" :key="row.person" class="card">
+				<div class="row"><div class="grow"><h3>{{ row.person_name }}</h3><span class="muted num">{{ row.person }}</span></div>
 					<span v-if="row.status !== 'Present'" class="tag" :class="row.status === 'Absent' ? 'bad' : 'warn'">{{ status_text[row.status] || row.status }}</span>
 					<span v-else class="tag ok num">{{ row.scores.length ? percent(row.percentage) : "حاضر" }}</span></div>
 				<p v-if="row.scores.length" class="muted"><span v-for="(score, index) in row.scores">{{ index ? " · " : "" }}{{ score.item_name }} <span class="num">{{ score.score }}/{{ score.maximum_score }}</span></span></p>
@@ -546,6 +591,8 @@ const Record = {
 // ---------- profile
 const PasswordForm = {
 	components: { PasswordField },
+	// first: the first login, where the phone was just used to sign in and is not asked for again.
+	props: { first: Boolean },
 	emits: ["done"],
 	setup(props, { emit }) {
 		const form = reactive({ old: "", first: "", second: "", busy: false, error: "" });
@@ -555,7 +602,9 @@ const PasswordForm = {
 			if (form.error) return;
 			form.busy = true;
 			try {
-				await api("ratings.ratings.mobile.change_password", { post: { old_password: clean_password(form.old), new_password: clean_password(form.first) } });
+				const post = { new_password: clean_password(form.first) };
+				if (!props.first) post.old_password = clean_password(form.old);
+				await api("ratings.ratings.mobile.change_password", { post });
 				if (store.profile) store.profile.must_change_password = 0;
 				toast("تم تغيير كلمة المرور.");
 				emit("done");
@@ -568,7 +617,7 @@ const PasswordForm = {
 		return { form, change };
 	},
 	template: `<form class="sheet" @submit.prevent="change"><h2>تغيير كلمة المرور</h2>
-		<PasswordField v-model="form.old" label="كلمة المرور الحالية" autocomplete="current-password"/>
+		<PasswordField v-if="!first" v-model="form.old" label="كلمة المرور الحالية" autocomplete="current-password"/>
 		<PasswordField v-model="form.first" label="كلمة المرور الجديدة (8 أحرف على الأقل)" autocomplete="new-password"/>
 		<PasswordField v-model="form.second" label="تأكيد كلمة المرور الجديدة" autocomplete="new-password"/>
 		<p v-if="form.error" class="note error" role="alert">{{ form.error }}</p>
@@ -655,18 +704,29 @@ const App = {
 		}
 		begin();
 		// Nothing of one account may stay for the next.
-		watch(() => store.profile?.name, () => Object.assign(draft, { template: "", category: "", alsiriyas: [], date: "", picked_date: false, entry: null }));
+		watch(() => store.profile?.name, () => Object.assign(draft, { kind: "", template: "", category: "", alsiriyas: [], camp: "", scope: "Full Jail", rooms: [], date: "", picked_date: false, entry: null }));
 		const tabs = [["evaluate", "التقييم"], ["records", "سجلاتي"], ["profile", "حسابي"]];
 		const tab = computed(() => (route.value.view === "record" ? "records" : route.value.view));
-		return { store, route, tab, tabs, go, begin, sign_out, offer_install_once, can_install, install, is_ios };
+		async function keep_phone() {
+			try {
+				await api("ratings.ratings.mobile.keep_phone_password", { post: {} });
+				store.profile.must_change_password = 0;
+				offer_install_once();
+			} catch (error) {
+				toast(error.message, true);
+			}
+		}
+		return { store, route, tab, tabs, go, begin, sign_out, keep_phone, offer_install_once, can_install, install, is_ios };
 	},
 	template: `
 	<div v-if="!store.ready" class="center" style="min-height:100dvh"><div class="spin" role="status" aria-label="جارٍ التحميل"></div></div>
 	<div v-else-if="store.offline" class="center" style="min-height:100dvh"><h2>لا يوجد اتصال</h2><p class="muted">تحقق من الشبكة ثم أعد المحاولة.</p><button class="btn" @click="begin">إعادة المحاولة</button></div>
 	<div v-else-if="store.stranger" class="center" style="min-height:100dvh"><h2>لا يمكن لهذا الحساب استخدام التطبيق</h2><button class="btn" @click="sign_out">تسجيل الخروج</button></div>
 	<Login v-else-if="!store.profile"/>
-	<div v-else-if="store.profile.must_change_password" class="login"><header class="hero"><img src="/assets/ratings/brand/brigade-emblem.svg" alt="شعار اللواء 444 قتال"><b>شعبة التوجيه المعنوي</b></header><PasswordForm @done="offer_install_once">
-		<p class="muted">اختر كلمة مرور خاصة بك قبل البدء.</p><button type="button" class="btn text" @click="sign_out">تسجيل الخروج</button></PasswordForm></div>
+	<div v-else-if="store.profile.must_change_password" class="login"><header class="hero"><img src="/assets/ratings/brand/brigade-emblem.svg" alt="شعار اللواء 444 قتال"><b>شعبة التوجيه المعنوي</b></header><PasswordForm first @done="offer_install_once">
+		<p class="muted">اختر كلمة مرور خاصة بك، أو أبقِ رقم هاتفك كلمةً للمرور.</p>
+		<button type="button" class="btn tonal" @click="keep_phone">الإبقاء على رقم الهاتف ككلمة مرور</button>
+		<button type="button" class="btn text" @click="sign_out">تسجيل الخروج</button></PasswordForm></div>
 	<template v-else>
 		<Evaluate v-if="route.view === 'evaluate'"/><Entry v-else-if="route.view === 'entry'"/><Records v-else-if="route.view === 'records'"/>
 		<Record v-else-if="route.view === 'record'" :name="route.name" :key="route.name"/><Profile v-else/>

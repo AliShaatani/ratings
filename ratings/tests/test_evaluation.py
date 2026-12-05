@@ -326,7 +326,7 @@ class TestMobile(RatingsTestCase):
 		doc.save()
 		check_password(doc.user, "0920001234")
 		frappe.set_user(doc.user)
-		mobile.change_password("0920001234", "Chosen-pass-77")
+		mobile.change_password("Chosen-pass-77")
 		frappe.set_user("Administrator")
 		doc.reload()
 		doc.must_change_password = 1
@@ -368,9 +368,27 @@ class TestMobile(RatingsTestCase):
 	def test_password_rules(self):
 		doc = self.add("M3", phone="0910001234")
 		frappe.set_user(doc.user)
-		for old, new in (("wrong", "Chosen-pass-77"), ("0910001234", "short"), ("0910001234", "0910001234")):
+		# First login: no current password, but not short and not the phone.
+		for new in ("short", "0910001234"):
 			with self.assertRaises(frappe.ValidationError):
-				mobile.change_password(old, new)
+				mobile.change_password(new)
+		mobile.change_password("Chosen-pass-77")
+		# Afterwards the current password is required, and must be right.
+		for old, new in ((None, "Other-pass-88"), ("wrong", "Other-pass-88"), ("Chosen-pass-77", "Chosen-pass-77")):
+			with self.assertRaises(frappe.ValidationError):
+				mobile.change_password(new, old)
+		mobile.change_password("Other-pass-88", "Chosen-pass-77")
+
+	def test_keeping_the_phone_as_password(self):
+		doc = self.add("M7", phone="0910001234")
+		frappe.set_user(doc.user)
+		mobile.keep_phone_password()
+		self.assertFalse(frappe.db.get_value("Instructor", doc.name, "must_change_password"))
+		self.assertEqual(check_password(doc.user, "0910001234"), doc.user)
+		# From now on a change needs the current password, the phone.
+		with self.assertRaises(frappe.ValidationError):
+			mobile.change_password("Chosen-pass-77")
+		mobile.change_password("Chosen-pass-77", "0910001234")
 
 	def test_only_own_records(self):
 		template = self.make_template("Group", mode="Count Only")
@@ -417,7 +435,7 @@ class TestMobile(RatingsTestCase):
 		self.request("/api/method/ratings.ratings.mobile.change_password")
 		with self.assertRaises(frappe.PermissionError):
 			self.request(home)
-		mobile.change_password("0910001234", "Chosen-pass-77")
+		mobile.change_password("Chosen-pass-77")
 		self.request(home)
 		for path in ("/api/resource/Soldier", "/api/method/frappe.client.get_list", "/api/v2/method/logout"):
 			with self.assertRaises(frappe.PermissionError):

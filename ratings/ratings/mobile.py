@@ -11,14 +11,14 @@ from werkzeug.exceptions import abort
 from werkzeug.utils import redirect
 
 from ratings.ratings import evaluation
+from ratings.ratings.doctype.evaluation_category.evaluation_category import get_instructor_roles
 from ratings.ratings.doctype.instructor.instructor import is_app_user
-from ratings.ratings.roster import get_categories
 from ratings.ratings.scoring import parse_item_scores
 
 # All a phone account may call. Evaluating waits until the first password, the phone, is changed.
 ACCOUNT_METHODS = {
 	"logout",
-	*(f"ratings.ratings.mobile.{name}" for name in ("login", "get_session", "change_password")),
+	*(f"ratings.ratings.mobile.{name}" for name in ("login", "get_session", "change_password", "keep_phone_password")),
 	*(
 		f"ratings.ratings.passkey.{name}"
 		for name in ("login_options", "login", "registration_options", "register", "get_passkeys", "remove_passkey")
@@ -43,7 +43,9 @@ def restrict_phone_accounts():
 		method = path.removeprefix("/api/method/")
 		if method in ACCOUNT_METHODS:
 			return
-		if method in EVALUATION_METHODS and not frappe.db.get_value(
+		# Other apps add the methods their part of the app calls (jail: evaluating prisoners).
+		evaluating = method in EVALUATION_METHODS or method in frappe.get_hooks("ratings_mobile_methods")
+		if evaluating and not frappe.db.get_value(
 			"Instructor", {"user": frappe.session.user}, "must_change_password"
 		):
 			return
@@ -77,8 +79,14 @@ def find_user(usr):
 
 
 def can_use_app(user):
-	"""Soldier instructors only: prison guards use the main site."""
-	return bool(frappe.db.exists("Instructor", {"user": user})) and "Ratings Instructor" in frappe.get_roles(user)
+	"""Instructors holding the role of a kind of person they evaluate: soldiers, prisoners."""
+	return bool(frappe.db.exists("Instructor", {"user": user})) and bool(set(get_instructor_roles().values()) & set(frappe.get_roles(user)))
+
+
+def get_kinds(user):
+	"""The kinds of person this user evaluates, such as ["Soldier", "Prisoner"]."""
+	roles = set(frappe.get_roles(user))
+	return [subject for subject, role in get_instructor_roles().items() if role in roles]
 
 
 @frappe.whitelist(allow_guest=True)
@@ -104,15 +112,12 @@ def get_profile():
 		_(category)
 		for category in frappe.get_all(
 			"Instructor Category",
-			filters={
-				"parent": profile.name,
-				"parenttype": "Instructor",
-				"category": ["in", get_categories()],
-			},
+			filters={"parent": profile.name, "parenttype": "Instructor"},
 			pluck="category",
 			order_by="idx",
 		)
 	]
+	profile.kinds = get_kinds(frappe.session.user)
 	return profile
 
 
@@ -123,60 +128,74 @@ def get_home():
 	return home
 
 
+SUMMARY_FIELDS = [
+	"name", "evaluation_template", "date", "category", "evaluation_type",
+	"final_percentage", "total_strength", "present_count", "docstatus", "creation", "camp",
+]
+
+
+def _session_doctypes():
+	"""Evaluation Session, and the sessions other apps record (jail: Prisoner Evaluation Session)."""
+	return frappe.get_hooks("ratings_session_doctypes")
+
+
+def _alsiriyas(sessions):
+	names = {}
+	for row in frappe.get_all(
+		"Session Alsiriya",
+		filters={"parent": ["in", sessions or [""]], "parenttype": "Evaluation Session"},
+		fields=["parent", "alsiriya.alsiriya_name"],
+		order_by="idx",
+	):
+		names.setdefault(row.parent, []).append(row.alsiriya_name)
+	return names
+
+
 @frappe.whitelist()
 def get_records(start: int = 0, days: int = 0, template: str | None = None, alsiriya: str | None = None):
-	"""The evaluations this instructor submitted, newest first. `days`: 1 is today, 0 is any date."""
-	instructor = _instructor().name
-	mine = {"instructor": instructor, "docstatus": ["in", [1, 2]]}
+	"""This instructor's evaluations of every kind, newest first. `days`: 1 is today, 0 is any date."""
+	start = cint(start)
+	mine = {"instructor": _instructor().name, "docstatus": ["in", [1, 2]]}
 	filters = dict(mine)
 	if cint(days) > 0:
 		filters["date"] = [">=", add_days(today(), 1 - cint(days))]
 	if template:
 		filters["evaluation_template"] = template
-	if alsiriya:
-		filters["name"] = [
-			"in",
-			frappe.get_all(
-				"Session Alsiriya",
-				filters={"alsiriya": alsiriya, "parenttype": "Evaluation Session"},
-				pluck="parent",
-			)
-			or [""],
-		]
-	sessions = frappe.get_all(
-		"Evaluation Session",
-		filters=filters,
-		fields=[
-			"name",
-			"evaluation_template",
-			"date",
-			"category",
-			"evaluation_type",
-			"final_percentage",
-			"total_strength",
-			"present_count",
-			"docstatus",
-		],
-		order_by="date desc, creation desc",
-		limit_start=cint(start),
-		limit=PAGE_LENGTH + 1,
-	)
-	names = {}
-	for row in frappe.get_all(
-		"Session Alsiriya",
-		filters={"parent": ["in", [s.name for s in sessions] or [""]], "parenttype": "Evaluation Session"},
-		fields=["parent", "alsiriya.alsiriya_name"],
-		order_by="idx",
-	):
-		names.setdefault(row.parent, []).append(row.alsiriya_name)
+	rows = []
+	for doctype in _session_doctypes():
+		these = dict(filters)
+		if alsiriya:
+			# Only soldier sessions are recorded by Alsiriya.
+			if doctype != "Evaluation Session":
+				continue
+			these["name"] = [
+				"in",
+				frappe.get_all(
+					"Session Alsiriya", filters={"alsiriya": alsiriya, "parenttype": doctype}, pluck="parent"
+				)
+				or [""],
+			]
+		for row in frappe.get_all(
+			doctype,
+			filters=these,
+			fields=SUMMARY_FIELDS,
+			order_by="date desc, creation desc",
+			limit=start + PAGE_LENGTH + 1,
+		):
+			row.doctype = doctype
+			rows.append(row)
+	rows.sort(key=lambda row: (row.date, row.creation), reverse=True)
+	sessions = rows[start : start + PAGE_LENGTH + 1]
+	alsiriyas = _alsiriyas([row.name for row in sessions if row.doctype == "Evaluation Session"])
 	for session in sessions:
 		session.category = _(session.category)
-		session.alsiriyas = names.get(session.name, [])
+		session.units = alsiriyas.get(session.name, []) if session.doctype == "Evaluation Session" else [session.camp]
+		del session.creation
 	result = {"records": sessions[:PAGE_LENGTH], "more": len(sessions) > PAGE_LENGTH}
-	if not cint(start):
+	if not start:
 		# Filter choices: only what this instructor has recorded.
-		result["templates"] = frappe.get_all(
-			"Evaluation Session", filters=mine, pluck="evaluation_template", distinct=True, order_by="evaluation_template"
+		result["templates"] = sorted(
+			{name for doctype in _session_doctypes() for name in frappe.get_all(doctype, filters=mine, pluck="evaluation_template")}
 		)
 		result["alsiriyas"] = frappe.get_all(
 			"Session Alsiriya",
@@ -190,9 +209,12 @@ def get_records(start: int = 0, days: int = 0, template: str | None = None, alsi
 
 @frappe.whitelist()
 def get_record(name: str):
-	if frappe.db.get_value("Evaluation Session", name, "instructor") != _instructor().name:
+	doctype = next((doctype for doctype in _session_doctypes() if frappe.db.exists(doctype, name)), None)
+	if not doctype or frappe.db.get_value(doctype, name, "instructor") != _instructor().name:
 		frappe.throw(_("You can only open your own evaluations."), frappe.PermissionError)
-	session = frappe.get_doc("Evaluation Session", name)
+	session = frappe.get_doc(doctype, name)
+	soldiers = doctype == "Evaluation Session"
+	person = "soldier" if soldiers else "prisoner"
 
 	def scores(rows):
 		return [
@@ -210,21 +232,14 @@ def get_record(name: str):
 		"total_strength": session.total_strength,
 		"present_count": session.present_count,
 		"absent_count": session.absent_count,
-		"excused_count": session.excused_count,
-		"alsiriyas": [
-			row.alsiriya_name
-			for row in frappe.get_all(
-				"Session Alsiriya",
-				filters={"parent": name, "parenttype": "Evaluation Session"},
-				fields=["alsiriya.alsiriya_name"],
-				order_by="idx",
-			)
-		],
+		"excused_count": session.get("excused_count"),
+		"unit_label": _("Alsiriya") if soldiers else _("Camp"),
+		"units": _alsiriyas([name]).get(name, []) if soldiers else [session.camp],
 		"group_scores": scores(session.group_scores),
 		"attendees": [
 			{
-				"soldier": row.soldier,
-				"soldier_name": row.soldier_name,
+				"person": row.get(person),
+				"person_name": row.get(person + "_name"),
 				"status": row.status,
 				"percentage": row.percentage,
 				"scores": scores(parse_item_scores(row.item_scores)),
@@ -235,20 +250,28 @@ def get_record(name: str):
 
 
 @frappe.whitelist(methods=["POST"])
-def change_password(old_password: str, new_password: str):
-	instructor = _instructor()
+def keep_phone_password():
+	"""First login: the instructor keeps the phone number as the password and starts evaluating."""
+	frappe.db.set_value("Instructor", _instructor().name, "must_change_password", 0)
+
+
+@frappe.whitelist(methods=["POST"])
+def change_password(new_password: str, old_password: str | None = None):
+	"""On the first login the phone was just used to sign in, so only the new password is asked for."""
+	instructor = _instructor("must_change_password", "phone")
 	user = frappe.session.user
-	tracker = get_login_attempt_tracker(user)
-	try:
-		check_password(user, old_password)
-	except frappe.AuthenticationError:
-		tracker.add_failure_attempt()
-		# Not an authentication error: that would sign the instructor out of the app.
-		frappe.throw(_("The current password is wrong."))
-	tracker.add_success_attempt()
+	if not instructor.must_change_password:
+		tracker = get_login_attempt_tracker(user)
+		try:
+			check_password(user, old_password or "")
+		except frappe.AuthenticationError:
+			tracker.add_failure_attempt()
+			# Not an authentication error: that would sign the instructor out of the app.
+			frappe.throw(_("The current password is wrong."))
+		tracker.add_success_attempt()
 	if len(new_password) < MINIMUM_PASSWORD_LENGTH:
 		frappe.throw(_("The password must have at least {0} characters.").format(MINIMUM_PASSWORD_LENGTH))
-	if new_password == old_password:
+	if new_password in (old_password, instructor.phone):
 		frappe.throw(_("The new password must be different."))
 	feedback = (test_password_strength(new_password) or {}).get("feedback")
 	if feedback and not feedback.get("password_policy_validation_passed"):
