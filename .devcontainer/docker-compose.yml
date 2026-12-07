@@ -22,7 +22,7 @@ services:
     image: frappe/erpnext:v16.61.0
     # root so the sshd feature can run; work still happens as remoteUser frappe
     user: root
-    command: bash -c "usermod -p '*' frappe; exec sleep infinity"
+    command: bash -c "usermod -p '*' frappe; chmod 1777 /tmp; exec sleep infinity"
     volumes:
       # /workspaces holds this repo and the jail clone, so both survive rebuilds
       - ../..:/workspaces:cached
