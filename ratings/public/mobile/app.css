@@ -187,3 +187,21 @@ input.invalid { border-color: var(--error); outline-color: var(--error); }
 @media (prefers-reduced-motion: reduce) { .filter-panel { animation: none; } }
 .segmented--2 { grid-template-columns: 1fr 1fr; }
 .segmented--2 button { font-size: 15px; }
+
+/* Unsaved marks waiting on this phone */
+.resume { display: grid; gap: 12px; padding: 14px 16px; background: var(--gold-soft); border: 1px solid var(--line); border-inline-start: 4px solid var(--gold); border-radius: 12px; }
+.resume b { font: 700 16px/1.5 var(--display); }
+.resume__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* Install guide */
+.install { text-align: center; }
+.install__icon { width: 72px; height: 72px; margin: 0 auto; border-radius: 18px; box-shadow: 0 6px 18px rgb(0 0 0 / .3); }
+.install .btn svg { width: 22px; height: 22px; fill: currentColor; }
+.install__link { padding: 10px; border-radius: 8px; background: var(--bg); font-size: 14px; overflow-wrap: anywhere; }
+.steps { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; counter-reset: step; text-align: start; }
+.steps li { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); counter-increment: step; }
+.steps li::before { content: counter(step); flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--primary); color: #fff; font: 700 14px/1 var(--display); }
+.steps i { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); color: #0a84ff; }
+.steps i svg { width: 24px; height: 24px; fill: currentColor; }
+.steps span { line-height: 1.5; }
+.steps small { display: block; color: var(--muted); font-size: 12px; }

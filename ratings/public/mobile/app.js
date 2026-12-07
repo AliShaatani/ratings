@@ -116,6 +116,7 @@ async function load_session() {
 
 function sign_out_locally() {
 	csrf = "";
+	forget_unsaved();
 	store.profile = store.home = store.jail = null;
 	location.hash = "";
 }
@@ -143,6 +144,10 @@ let install_event = null;
 const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
 const is_ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const can_install = ref(false);
+// Where the install guide sends the user: Android and desktop browsers install directly; iPhone adds to the
+// home screen by hand; a browser inside another app (WhatsApp, Facebook…) cannot install at all.
+const in_app_browser = /FBAN|FBAV|Instagram|Line\/|Snapchat|TikTok|musical_ly|; wv\)/i.test(navigator.userAgent);
+const platform = in_app_browser ? "in-app" : is_ios ? "ios" : /android/i.test(navigator.userAgent) ? "android" : "desktop";
 addEventListener("beforeinstallprompt", (event) => {
 	event.preventDefault();
 	install_event = event;
@@ -180,6 +185,10 @@ const type_text = { Individual: "فردي", Group: "جماعي" };
 const go = (path) => (location.hash = path);
 
 const PATHS = {
+	share: "M12 2 7.5 6.5l1.4 1.4L11 5.8V15h2V5.8l2.1 2.1 1.4-1.4zM5 10v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V10h-3v2h1v8H7v-8h1v-2z",
+	add_home: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm0 2v14h14V5zm6 3h2v3h3v2h-3v3h-2v-3H8v-2h3z",
+	dots: "M12 4a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 6a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm0 6a2 2 0 1 1 0 4 2 2 0 0 1 0-4z",
+	download: "M11 3h2v9.2l3.3-3.3 1.4 1.4L12 16l-5.7-5.7 1.4-1.4 3.3 3.3zM5 18h14v2H5z",
 	filter: "M3 5h18l-7 8.2V19l-4 2v-7.8z",
 	evaluate: "M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z",
 	records: "M13 3a9 9 0 0 0-9 9H1l4 4 4-4H6a7 7 0 1 1 2 4.9l-1.4 1.5A9 9 0 1 0 13 3zm-1 5v5l4.3 2.5.7-1.2-3.5-2.1V8z",
@@ -256,6 +265,44 @@ const Login = {
 // kind: "Soldier" (by Alsiriya) or "Prisoner" (by camp and rooms, from the jail app).
 const draft = reactive({ kind: "", template: "", category: "", alsiriyas: [], camp: "", scope: "Full Jail", rooms: [], date: "", picked_date: false, entry: null });
 
+// ---------- unsaved marks: kept on this phone as they are typed, until the server confirms the save.
+// A reload, a dropped connection or a closed app loses nothing; sign out and two days clear them.
+const UNSAVED_DAYS = 2;
+const unsaved_key = () => store.profile && "ratings-unsaved:" + store.profile.name;
+function read_unsaved() {
+	try {
+		const value = JSON.parse(localStorage.getItem(unsaved_key()) || "null");
+		if (value && Date.now() - value.at < UNSAVED_DAYS * 864e5) return value;
+	} catch {}
+	forget_unsaved();
+	return null;
+}
+function write_unsaved(value) {
+	try {
+		localStorage.setItem(unsaved_key(), JSON.stringify({ ...value, at: Date.now() }));
+	} catch {} // storage full or blocked: the screen keeps working, only the safety copy is missing
+}
+function forget_unsaved() {
+	const key = unsaved_key();
+	if (key) localStorage.removeItem(key);
+}
+
+// Opens the entry screen with a fresh list from the server. Offline, `fallback` (the list saved with
+// the marks) is used instead; a server refusal is shown, never hidden behind an old list.
+async function open_entry(kind, loaded, fallback) {
+	const method = kind === "Prisoner" ? "jail.evaluation.get_entry_data" : "ratings.ratings.evaluation.get_entry_data";
+	let data;
+	try {
+		data = await api(method, loaded);
+	} catch (error) {
+		if (!fallback || error.status) throw error;
+		data = fallback;
+		toast("لا يوجد اتصال: تُعرض القائمة المحفوظة على الجهاز، واحفظ عند عودة الاتصال.");
+	}
+	draft.entry = { kind, loaded, data };
+	go("/entry");
+}
+
 const Evaluate = {
 	setup() {
 		const state = reactive({ error: "", busy: false, search: "" });
@@ -315,23 +362,44 @@ const Evaluate = {
 			state.busy = true;
 			try {
 				if (prisoners.value) {
-					const loaded = { template: draft.template, category: draft.category, camp: draft.camp, date: draft.date, scope: draft.scope, rooms: draft.scope === "Full Jail" ? [] : [...draft.rooms] };
-					draft.entry = { kind: "Prisoner", loaded, data: await api("jail.evaluation.get_entry_data", loaded) };
+					await open_entry("Prisoner", { template: draft.template, category: draft.category, camp: draft.camp, date: draft.date, scope: draft.scope, rooms: draft.scope === "Full Jail" ? [] : [...draft.rooms] });
 				} else {
-					const loaded = { template_name: draft.template, category: draft.category, alsiriya_names: [...draft.alsiriyas], date: draft.date };
-					draft.entry = { kind: "Soldier", loaded, data: await api("ratings.ratings.evaluation.get_entry_data", loaded) };
+					await open_entry("Soldier", { template_name: draft.template, category: draft.category, alsiriya_names: [...draft.alsiriyas], date: draft.date });
 				}
-				go("/entry");
 			} catch (error) {
 				toast(error.message, true);
 			} finally {
 				state.busy = false;
 			}
 		}
-		return { store, state, draft, kinds, prisoners, home, switch_kind, template, shown, rooms, toggle_room, pick, toggle, ready, start, load, type_text };
+		const unsaved = ref(read_unsaved());
+		async function resume() {
+			if (state.busy) return;
+			state.busy = true;
+			try {
+				await open_entry(unsaved.value.kind, unsaved.value.loaded, unsaved.value.data);
+			} catch (error) {
+				toast(error.message, true);
+			} finally {
+				state.busy = false;
+			}
+		}
+		function discard() {
+			if (!confirm("حذف الدرجات التي لم تُحفظ؟")) return;
+			forget_unsaved();
+			unsaved.value = null;
+		}
+		return { store, state, draft, kinds, prisoners, home, switch_kind, template, shown, rooms, toggle_room, pick, toggle, ready, start, load, type_text, unsaved, resume, discard, date_text };
 	},
 	template: `<header class="bar"><h1>تقييم جديد</h1></header>
 	<main class="page">
+		<section v-if="unsaved" class="resume" role="status">
+			<div><b>لديك تقييم لم يُحفظ</b>
+				<p class="muted">{{ unsaved.data.template.evaluation_name }} · {{ date_text(unsaved.loaded.date) }}</p></div>
+			<div class="resume__actions">
+				<button class="btn tonal" :disabled="state.busy" @click="discard">تجاهل</button>
+				<button class="btn" :disabled="state.busy" @click="resume">متابعة</button></div>
+		</section>
 		<div v-if="kinds.length > 1" class="segmented segmented--2" role="group" aria-label="من تقيّم">
 			<button :class="{ on: !prisoners }" :aria-pressed="!prisoners" @click="switch_kind('Soldier')">الجنود</button>
 			<button :class="{ on: prisoners }" :aria-pressed="prisoners" @click="switch_kind('Prisoner')">السجناء</button></div>
@@ -391,6 +459,39 @@ const Entry = {
 			busy: false,
 			checked: false,
 		});
+		// Put back marks typed before a reload, matched by person (the list may have changed since).
+		const unsaved = read_unsaved();
+		if (unsaved && unsaved.kind === kind && JSON.stringify(unsaved.loaded) === JSON.stringify(loaded)) {
+			const keep = (values) => Object.fromEntries(template.items.map((item) => [item.name, values?.[item.name] ?? ""]));
+			form.group = keep(unsaved.form.group);
+			let restored = 0;
+			for (const person of form.people) {
+				const saved = unsaved.form.people[person.name];
+				if (!saved) continue;
+				restored++;
+				if (!person.forced_status) person.status = saved.status;
+				person.scores = keep(saved.scores);
+			}
+			Object.assign(form, { strength: unsaved.form.strength, absent: unsaved.form.absent, excused: unsaved.form.excused });
+			const gone = Object.keys(unsaved.form.people).length - restored;
+			toast(gone > 0 ? `تمت استعادة الدرجات غير المحفوظة. ${gone} لم يعودوا في القائمة.` : "تمت استعادة الدرجات غير المحفوظة.");
+		}
+		watch(
+			() => [form.group, form.people.map((person) => [person.status, person.scores]), form.strength, form.absent, form.excused],
+			() => write_unsaved({
+				kind,
+				loaded,
+				data,
+				form: {
+					group: form.group,
+					people: Object.fromEntries(form.people.map((person) => [person.name, { status: person.status, scores: person.scores }])),
+					strength: form.strength,
+					absent: form.absent,
+					excused: form.excused,
+				},
+			}),
+			{ deep: true }
+		);
 		const bad = (value, item) => {
 			const score = number_of(value);
 			return value === "" || !Number.isFinite(score) || score < 0 || score > maximum(item);
@@ -430,6 +531,7 @@ const Entry = {
 			if (count_only) Object.assign(payload, { total_strength: number_of(form.strength), absent_count: number_of(form.absent), ...(prisoner ? {} : { excused_count: number_of(form.excused) }) });
 			try {
 				const result = await api(prisoner ? "jail.evaluation.save_evaluation" : "ratings.ratings.evaluation.save_evaluation", { post: { payload } });
+				forget_unsaved(); // only now: a failed save keeps the copy
 				draft.entry = null;
 				draft.alsiriyas = [];
 				draft.picked_date = false;
@@ -647,7 +749,7 @@ const Profile = {
 		});
 		const remove_key = (name) => confirm("حذف هذه البصمة من حسابك؟") && keys_do(() => api(PASSKEY + "remove_passkey", { post: { name } }));
 		if (can_passkey) keys_do(() => api(PASSKEY + "get_passkeys"));
-		return { store, form, keys, add_key, remove_key, can_passkey, sign_out, can_install, install };
+		return { store, form, keys, add_key, remove_key, can_passkey, sign_out, is_installed: installed() };
 	},
 	template: `<header class="bar"><h1>حسابي</h1></header>
 	<main class="page">
@@ -670,7 +772,7 @@ const Profile = {
 		</section>
 		<button v-if="can_passkey" class="btn tonal" :disabled="keys.busy" @click="add_key">إضافة بصمة لهذا الجهاز</button>
 		<button class="btn tonal" @click="form.open = true">تغيير كلمة المرور</button>
-		<button v-if="can_install" class="btn tonal" @click="install">تثبيت التطبيق</button>
+		<button v-if="!is_installed" class="btn tonal" @click="store.install = true">تثبيت التطبيق</button>
 		<button class="btn danger" @click="sign_out">تسجيل الخروج</button>
 	</main>
 	<div v-if="form.open" class="scrim" @click.self="form.open = false" @keydown.esc="form.open = false">
@@ -678,9 +780,49 @@ const Profile = {
 			<button type="button" class="btn text" @click="form.open = false">إلغاء</button></PasswordForm></div>`,
 };
 
+// ---------- install guide
+const InstallGuide = {
+	components: { Icon },
+	setup() {
+		const link = location.origin + "/instructor-app";
+		async function copy() {
+			try {
+				await navigator.clipboard.writeText(link);
+				toast("تم نسخ الرابط.");
+			} catch {
+				prompt("انسخ الرابط:", link);
+			}
+		}
+		const close = () => (store.install = false);
+		return { store, platform, can_install, install, copy, close, link };
+	},
+	template: `<div class="scrim" @click.self="close" @keydown.esc="close"><div class="sheet install" role="dialog" aria-modal="true" aria-label="تثبيت التطبيق">
+		<img src="/assets/ratings/mobile/icon-192.png" alt="" class="install__icon"><h2>ثبّت التطبيق على هاتفك</h2>
+		<p class="muted">يفتح من الشاشة الرئيسية كتطبيق مستقل، ويحفظ عملك على الهاتف، ويتحدّث تلقائيًا.</p>
+		<template v-if="can_install">
+			<button class="btn" @click="install"><Icon name="download"/>تثبيت التطبيق</button>
+		</template>
+		<ol v-else-if="platform === 'ios'" class="steps">
+			<li><i><Icon name="share"/></i><span>اضغط زر <b>المشاركة</b><small>أسفل الشاشة في Safari، أو بجانب شريط العنوان</small></span></li>
+			<li><i><Icon name="add_home"/></i><span>مرّر للأسفل واختر <b>«إضافة إلى الشاشة الرئيسية»</b></span></li>
+			<li><i><Icon name="evaluate"/></i><span>اضغط <b>«إضافة»</b> في أعلى الشاشة<small>ثم افتح التطبيق من أيقونته على الشاشة الرئيسية</small></span></li>
+		</ol>
+		<template v-else-if="platform === 'in-app'">
+			<p class="note">هذا المتصفح داخل تطبيق آخر ولا يسمح بالتثبيت. افتح الرابط في <b>Safari</b> على الآيفون أو <b>Chrome</b> على الأندرويد.</p>
+			<p class="install__link num" dir="ltr">{{ link }}</p>
+			<button class="btn tonal" @click="copy">نسخ الرابط</button>
+		</template>
+		<ol v-else class="steps">
+			<li><i><Icon name="dots"/></i><span>اضغط زر <b>القائمة ⋮</b> في المتصفح</span></li>
+			<li><i><Icon name="download"/></i><span>اختر <b>«تثبيت التطبيق»</b> أو <b>«إضافة إلى الشاشة الرئيسية»</b></span></li>
+			<li><i><Icon name="evaluate"/></i><span>اضغط <b>«تثبيت»</b> للتأكيد</span></li>
+		</ol>
+		<button class="btn text" @click="close">لاحقًا</button></div></div>`,
+};
+
 // ---------- shell
 const App = {
-	components: { Login, PasswordForm, Evaluate, Entry, Records, Record, Profile, Icon },
+	components: { Login, PasswordForm, Evaluate, Entry, Records, Record, Profile, Icon, InstallGuide },
 	setup() {
 		const path = ref(location.hash.slice(1));
 		addEventListener("hashchange", () => {
@@ -732,12 +874,7 @@ const App = {
 		<Record v-else-if="route.view === 'record'" :name="route.name" :key="route.name"/><Profile v-else/>
 		<nav v-if="route.view !== 'entry'" class="nav" aria-label="التنقل">
 			<button v-for="[name, label] in tabs" :key="name" :class="{ on: tab === name }" :aria-current="tab === name ? 'page' : null" @click="go('/' + name)"><i><Icon :name="name"/></i>{{ label }}</button></nav>
-		<div v-if="store.install" class="scrim" @click.self="store.install = false"><div class="sheet" role="dialog" aria-modal="true" aria-label="تثبيت التطبيق">
-			<img src="/assets/ratings/brand/brigade-emblem.svg" alt=""><h2>ثبّت التطبيق على هاتفك</h2>
-			<template v-if="can_install"><p class="muted">افتح التقييمات مباشرة من الشاشة الرئيسية.</p><button class="btn" @click="install">تثبيت</button></template>
-			<p v-else-if="is_ios" class="muted">اضغط زر المشاركة في المتصفح، ثم اختر «إضافة إلى الشاشة الرئيسية».</p>
-			<p v-else class="muted">افتح قائمة المتصفح، ثم اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</p>
-			<button class="btn text" @click="store.install = false">لاحقًا</button></div></div>
+		<InstallGuide v-if="store.install"/>
 	</template>
 	<div v-if="store.toast" class="toast" :class="{ error: store.toast.error }" role="status" @click="store.toast = null">{{ store.toast.text }}</div>`,
 };

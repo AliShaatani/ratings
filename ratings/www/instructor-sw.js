@@ -1,5 +1,5 @@
 // Served from the site root so its scope covers /instructor-app.
-const CACHE = "instructor-app-2";
+const CACHE = "instructor-app-3";
 const ASSETS = "/assets/ratings/";
 const SHELL = [
 	"/instructor-app",
@@ -9,7 +9,7 @@ const SHELL = [
 	ASSETS + "mobile/manifest.json",
 	ASSETS + "mobile/icon-192.png",
 	ASSETS + "brand/brigade-emblem.svg",
-	ASSETS + "brand/micro-mark.svg",
+	ASSETS + "mobile/icon-32.png",
 	ASSETS + "fonts/IBMPlexSansArabic-400.woff2",
 	ASSETS + "fonts/IBMPlexSansArabic-600.woff2",
 	ASSETS + "fonts/Cairo-Medium.woff2",
@@ -21,7 +21,12 @@ self.addEventListener("install", (event) => {
 	event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));
 });
 
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+// A new version drops the files the old one saved.
+self.addEventListener("activate", (event) =>
+	event.waitUntil(
+		caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)))).then(() => self.clients.claim())
+	)
+);
 
 // The network first, so an update is never hidden; the saved shell only when offline. Data is never saved.
 self.addEventListener("fetch", (event) => {
